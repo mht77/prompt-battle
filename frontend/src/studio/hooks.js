@@ -22,24 +22,41 @@ export function useNow(active) {
   return now
 }
 
-// iOS Safari slides the page under the keyboard instead of resizing it.
+const KEYBOARD_MIN = 120
+const isTyping = () => document.activeElement?.matches('input, textarea') ?? false
+
+// Browsers either resize the page for the on-screen keyboard or slide it underneath, so compare
+// the visible height with the last one seen at this width without a keyboard.
 export function useKeyboardInset() {
   useEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return
     const root = document.documentElement
+    const touch = window.matchMedia('(any-pointer: coarse)')
+    const fullHeights = new Map()
+    let open = false
+
     const update = () => {
-      const covered = root.clientHeight - viewport.height
-      if (covered > 80 && Math.abs(viewport.scale - 1) < 0.01) {
-        root.style.setProperty('--app-height', `${viewport.height}px`)
+      if (Math.abs(viewport.scale - 1) > 0.01) return
+      const { width, height } = viewport
+      const typing = isTyping()
+      const known = fullHeights.get(width) ?? Math.max(height, root.clientHeight)
+      const full = typing || open ? Math.max(known, height) : height
+      fullHeights.set(width, full)
+      open = touch.matches && (typing || open) && full - height > KEYBOARD_MIN
+
+      if (open) {
+        root.style.setProperty('--app-height', `${height}px`)
         root.style.setProperty('--app-top', `${viewport.offsetTop}px`)
+        root.style.setProperty('--full-height', `${full}px`)
         root.dataset.keyboard = 'open'
       } else {
-        root.style.removeProperty('--app-height')
-        root.style.removeProperty('--app-top')
+        for (const name of ['--app-height', '--app-top', '--full-height']) root.style.removeProperty(name)
         delete root.dataset.keyboard
       }
     }
+
+    update()
     viewport.addEventListener('resize', update)
     viewport.addEventListener('scroll', update)
     return () => {

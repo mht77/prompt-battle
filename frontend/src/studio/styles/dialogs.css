@@ -52,7 +52,7 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   min-height: 60px;
-  padding: env(safe-area-inset-top) 12px 0 24px;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
 }
 
 .viewer-count {
@@ -92,7 +92,7 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 32px;
-  padding: 16px 24px max(20px, env(safe-area-inset-bottom));
+  padding: 16px max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
 }
 
 .viewer-prompt {
@@ -116,8 +116,8 @@ dialog::backdrop {
 
 @media (max-width: 859px) {
   .viewer-bar {
-    padding-left: 16px;
-    padding-right: 6px;
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
   }
 
   .viewer-stage > img {
@@ -133,7 +133,7 @@ dialog::backdrop {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
-    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+    padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
 
   .viewer .image-actions {

@@ -17,13 +17,17 @@ function resetTime() {
   return midnight.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
+function Labelled({ model, children }) {
+  return <>{model} <span className="divider" aria-hidden="true">|</span> {children}</>
+}
+
 function Usage({ model, usage: { used_today: used, daily_limit: limit } }) {
   if (limit === null) return <p className="quiet">{model}</p>
   if (used >= limit) {
     return <p role="status">You’ve used all {limit} images for today. You can make more from {resetTime()}.</p>
   }
-  if (limit - used <= LOW_REMAINING) return <p role="status">{model}, {limit - used} of {limit} left today</p>
-  return <p className="quiet">{model}, {used} of {limit} today</p>
+  if (limit - used <= LOW_REMAINING) return <p role="status"><Labelled model={model}>{limit - used} of {limit} images left today</Labelled></p>
+  return <p className="quiet"><Labelled model={model}>{used} of {limit} images today</Labelled></p>
 }
 
 function EditingNote({ image, onStartFresh }) {
@@ -86,7 +90,6 @@ export default function Composer({ conversationKey, thread }) {
   return (
     <div className="dock">
       <div className="composer-area">
-        {thread.latest && <EditingNote image={thread.latest} onStartFresh={() => startFresh(conversationKey)} />}
         <form
           className="composer"
           aria-label="Prompt"
@@ -95,6 +98,7 @@ export default function Composer({ conversationKey, thread }) {
             send()
           }}
         >
+          {thread.latest && <EditingNote image={thread.latest} onStartFresh={() => startFresh(conversationKey)} />}
           {draft.refs.length > 0 && (
             <ul className="references">
               {draft.refs.map((ref, index) => (

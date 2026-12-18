@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { openConversation } from '../actions/conversations'
 import { NEW, navigate } from '../router'
 import Turn from './Turn'
@@ -13,6 +13,23 @@ export default function Thread({ conversationKey, thread, onView }) {
     const element = scroller.current
     if (tail) element.scrollTop = element.scrollHeight
   }, [tail])
+
+  // Opening the keyboard shrinks this, and the newest turn should stay in view.
+  useEffect(() => {
+    const element = scroller.current
+    const below = () => element.scrollHeight - element.clientHeight - element.scrollTop
+    let hidden = below()
+    const remember = () => { hidden = below() }
+    const observer = new ResizeObserver(() => {
+      element.scrollTop = element.scrollHeight - element.clientHeight - hidden
+    })
+    element.addEventListener('scroll', remember, { passive: true })
+    observer.observe(element)
+    return () => {
+      element.removeEventListener('scroll', remember)
+      observer.disconnect()
+    }
+  }, [])
 
   return (
     <div className="scroller" ref={scroller}>

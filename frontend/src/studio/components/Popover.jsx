@@ -19,7 +19,7 @@ export default function Popover({ button, buttonClass, buttonLabel, label, place
   const panel = useRef(null)
   const [open, setOpen] = useState(false)
 
-  // Opening it hides the phone's keyboard, which moves the button.
+  // Opening it closes the keyboard, which moves the button.
   useEffect(() => {
     if (!open) return
     const follow = () => place(trigger.current, panel.current, placement)
@@ -42,7 +42,9 @@ export default function Popover({ button, buttonClass, buttonLabel, label, place
         aria-label={label}
         className={`popover ${className}`}
         onBeforeToggle={(event) => {
-          if (event.newState === 'open') place(trigger.current, panel.current, placement)
+          if (event.newState !== 'open') return
+          if (document.documentElement.dataset.keyboard) document.activeElement.blur()
+          place(trigger.current, panel.current, placement)
         }}
         onClick={(event) => {
           if (event.target.closest('button')) panel.current.hidePopover()

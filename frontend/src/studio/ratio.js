@@ -18,5 +18,3 @@ export function sortRatios(aspectRatios) {
   }
   return [...aspectRatios].sort((a, b) => rank(a) - rank(b))
 }
-
-export const isSlim = (ratio) => ratio < 0.5 || ratio > 2.5

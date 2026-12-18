@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { editPrompt, reuseAsReference } from '../actions/drafts'
 import { resend, retry } from '../actions/generations'
 import { copyPrompt } from '../actions/images'
-import { frameRatio, isSlim } from '../ratio'
+import { frameRatio } from '../ratio'
 import { useStore } from '../store'
 import ImageActions from './ImageActions'
 import PendingStatus from './PendingStatus'
@@ -32,8 +32,8 @@ function Prompt({ generation, live }) {
       <p className="turn-meta">
         <span>{ratio === 'auto' ? 'Auto shape' : ratio}, {size}</span>
         <button type="button" className="text-button" onClick={() => copyPrompt(generation)}>Copy prompt</button>
+        {live && <span className="live-note"><Sweep />Next prompt edits this</span>}
       </p>
-      {live && <p className="live-note"><Sweep />Next prompt edits this</p>}
     </div>
   )
 }
@@ -70,20 +70,29 @@ function Failure({ generation, busy }) {
 }
 
 function Picture({ generation, previous, busy, onView }) {
+  const [loaded, setLoaded] = useState(false)
   const pending = generation.status === 'pending'
+  const loading = !pending && generation.fresh && !loaded
   const ratio = frameRatio(generation, previous)
-  const className = ['frame', pending && 'is-pending', isSlim(ratio) && 'is-slim'].filter(Boolean).join(' ')
+  const reveal = loading ? 'is-loading' : generation.fresh && 'is-fresh'
   return (
-    <>
-      <div className={className} style={{ '--ratio': ratio }}>
+    <div className="picture" style={{ '--ratio': ratio }}>
+      <div className="frame">
+        {(pending || loading) && (
+          <div className="loader">
+            <div className="loader-wall" />
+            <div className="roller"><div className="roller-arm"><div className="roller-ball" /></div></div>
+          </div>
+        )}
         {!pending && (
-          <button type="button" className="frame-button" aria-label={`Open full screen: ${generation.prompt}`} onClick={() => onView(generation.id)}>
+          <button type="button" className={`frame-button ${reveal || ''}`.trim()} aria-label={`Open full screen: ${generation.prompt}`} onClick={() => onView(generation.id)}>
             <img
-              className={generation.fresh ? 'is-fresh' : undefined}
               src={generation.preview_url}
               width={generation.width}
               height={generation.height}
               alt={generation.prompt}
+              onLoad={() => setLoaded(true)}
+              onError={() => setLoaded(true)}
             />
           </button>
         )}
@@ -93,7 +102,7 @@ function Picture({ generation, previous, busy, onView }) {
           ? <PendingStatus generation={generation} />
           : <ImageActions generation={generation} busy={busy} onRetry={retry} onReuse={reuseAsReference} />}
       </div>
-    </>
+    </div>
   )
 }
 

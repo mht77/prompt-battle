@@ -1,47 +1,47 @@
 .composer-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
   padding-block: 16px max(16px, env(safe-area-inset-bottom));
 }
 
-[data-keyboard='open'] .composer-area {
-  padding-bottom: 10px;
-}
-
-.composer,
+.editing,
 .composer-notes {
-  grid-column: 2;
+  flex: none;
 }
 
 .editing {
-  grid-column: 1;
-  grid-row: 1;
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  gap: 2px 12px;
-  align-content: start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 0 10px;
+  border-bottom: 1px solid var(--line);
 }
 
 .editing > img {
-  grid-row: 1 / 3;
-  width: 56px;
-  height: 56px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-picture);
   object-fit: cover;
   overflow: hidden;
 }
 
 .editing p {
+  flex: 1;
   font-size: 0.8125rem;
   line-height: 1.125rem;
   color: var(--muted);
 }
 
 .editing .text-button {
-  justify-self: start;
-  min-height: 44px;
-  margin: -10px 0 -12px;
+  margin: 0;
 }
 
 .composer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: var(--field);
   border: 1px solid var(--control);
   border-radius: var(--radius-panel);
@@ -53,9 +53,9 @@
 }
 
 .composer textarea {
-  display: block;
+  flex: 0 1 auto;
   width: 100%;
-  min-height: 52px;
+  min-height: 44px;
   max-height: 40dvh;
   padding: 14px 16px 6px;
   background: none;
@@ -78,6 +78,7 @@
 
 .references {
   display: flex;
+  flex: none;
   gap: 8px;
   padding: 14px 16px 0;
 }
@@ -116,6 +117,7 @@
 
 .tools {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   padding: 6px 8px 8px;
@@ -153,7 +155,11 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 2px 16px;
-  padding: 8px 0 0;
+}
+
+.divider {
+  margin-inline: 6px;
+  color: var(--control);
 }
 
 .ratio-shape rect {
@@ -176,7 +182,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
-  left: max(16px, min(var(--x), 100vw - var(--width) - 16px));
+  left: max(16px, env(safe-area-inset-left), min(var(--x), 100vw - var(--width) - 16px));
   width: min(var(--width), 100vw - 32px);
   max-height: var(--room);
   overflow-y: auto;
@@ -269,46 +275,12 @@
   color: var(--danger);
 }
 
-@media (max-width: 1179px) {
-  .composer,
-  .composer-notes,
-  .editing {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
-  .composer-area {
-    row-gap: 10px;
-  }
-
-  .editing {
-    grid-template-columns: 40px 1fr auto;
-    align-items: center;
-  }
-
-  .editing > img {
-    grid-row: auto;
-    width: 40px;
-    height: 40px;
-  }
-
-  .editing .text-button {
-    margin: 0;
-  }
-
-  .composer-notes {
-    padding: 0;
-  }
-}
-
 @media (max-width: 859px) {
   .composer-area {
     padding-block: 10px max(10px, env(safe-area-inset-bottom));
-    row-gap: 8px;
+    gap: 8px;
   }
-}
 
-@media (max-width: 859px) {
   .composer-hint {
     display: none;
   }
@@ -324,10 +296,44 @@
   }
 }
 
-/* A phone on its side has no room for the extras. */
-@media (max-height: 480px) {
-  .editing,
+[data-keyboard='open'] .composer-area {
+  padding-block: 10px;
+}
+
+/* A phone on its side, or a keyboard on a tablet, leaves no room for the extras. */
+@container stage (max-height: 480px) {
+  .composer-notes:not(:has([role])) {
+    display: none;
+  }
+
   .composer-notes .quiet {
     display: none;
+  }
+}
+
+@container stage (max-height: 300px) {
+  .composer:has(.references) .editing {
+    display: none;
+  }
+
+  .references {
+    gap: 16px;
+  }
+
+  .references img {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* A phone on its side with the keyboard open only has room for the text. */
+@container stage (max-height: 160px) {
+  .editing,
+  .references {
+    display: none;
+  }
+
+  [data-keyboard='open'] .composer-area {
+    padding-block: 4px;
   }
 }
