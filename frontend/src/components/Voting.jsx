@@ -87,7 +87,7 @@ export default function Voting() {
       {isSlideshowPlaying && activeSubmission?.history && (
         <div style={{ textAlign: "center", marginBottom: "10px" }}>
           <span style={{ 
-            background: "rgba(0, 229, 255, 0.15)", 
+            background: "rgba(95, 169, 180, 0.15)", 
             color: "var(--primary)", 
             padding: "4px 12px", 
             borderRadius: "20px", 
@@ -95,7 +95,7 @@ export default function Voting() {
             fontWeight: "700",
             letterSpacing: "0.05em",
             textTransform: "uppercase",
-            border: "1px solid rgba(0, 229, 255, 0.3)"
+            border: "1px solid rgba(95, 169, 180, 0.3)"
           }}>
             Attempt {currentSlideIndex + 1} of {activeSubmission.history.length}
           </span>

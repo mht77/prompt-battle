@@ -1,0 +1,380 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 400 0.9375rem/1.375rem var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 2.25rem;
+  line-height: 2.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+img,
+svg {
+  display: block;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.quiet {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-more {
+  stroke-width: 2.5;
+}
+
+.icon-down {
+  width: 16px;
+  height: 16px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .button:hover {
+    background: var(--hover);
+  }
+}
+
+.button-plain {
+  border-color: transparent;
+}
+
+.button-primary {
+  background: var(--live);
+  border-color: var(--live);
+  color: var(--on-live);
+}
+
+@media (hover: hover) {
+  .button-primary:hover {
+    background: var(--live-hover);
+    border-color: var(--live-hover);
+  }
+}
+
+.button-danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--on-danger);
+}
+
+@media (hover: hover) {
+  .button-danger:hover {
+    background: var(--danger-fill);
+    filter: brightness(1.1);
+  }
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button:disabled {
+  background: var(--line);
+  border-color: transparent;
+  color: var(--muted);
+  cursor: default;
+  transform: none;
+}
+
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -11px 0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .text-button:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+}
+
+@media (hover: hover) {
+  .icon-button:hover {
+    background: var(--hover);
+  }
+}
+
+.icon-button:disabled,
+.icon-button[aria-disabled='true'] {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field-control {
+  position: relative;
+}
+
+.field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  font-size: 1rem;
+  background: var(--field);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+}
+
+@media (hover: hover) {
+  .field input:hover {
+    border-color: var(--text);
+  }
+}
+
+.field input:focus {
+  outline: 2px solid var(--live);
+  outline-offset: -1px;
+  border-color: var(--live);
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.field input[type='password'],
+.field-control:has(.field-reveal) input {
+  padding-right: 68px;
+}
+
+.field-reveal {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.field-error,
+.form-error {
+  color: var(--danger);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand svg {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.theme-switch {
+  display: inline-flex;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.theme-switch label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.theme-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .theme-switch label:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+
+.theme-switch label:has(input:checked) {
+  background: var(--live-wash);
+  color: var(--live);
+}
+
+.theme-switch label:has(input:focus-visible) {
+  outline: 2px solid var(--live);
+  outline-offset: -3px;
+  border-radius: var(--radius-control);
+}
+
+.notice-page {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  min-height: 100dvh;
+  padding: 24px;
+  text-align: center;
+}
+
+.notice-page p {
+  color: var(--muted);
+}
+
+.delayed {
+  animation: appear 0.01s 0.5s both;
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+@media (max-width: 859px) {
+  h1 {
+    font-size: 1.875rem;
+    line-height: 2.125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:active {
+    transform: none;
+  }
+}

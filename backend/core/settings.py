@@ -7,7 +7,15 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-default-key-fo
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
 
+STUDIO_HOSTS = [
+    host.strip().lower()
+    for host in os.environ.get("STUDIO_HOSTS", "studio.thecityfriends.com,studio.localhost").split(",")
+    if host.strip()
+]
+
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "*").split(",")
+if "*" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS += [host for host in STUDIO_HOSTS if host not in ALLOWED_HOSTS]
 
 INSTALLED_APPS = [
     "daphne",
@@ -20,12 +28,14 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "game",
+    "studio",
 ]
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "studio.middleware.StudioHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -72,6 +82,8 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            # Otherwise two simultaneous read-then-write transactions fail with "database is locked".
+            "OPTIONS": {"transaction_mode": "IMMEDIATE"},
         }
     }
 
@@ -111,6 +123,27 @@ if GS_BUCKET_NAME:
     GS_DEFAULT_ACL = None
     GS_QUERYSTRING_AUTH = False
 
+# The game bucket is publicly listable, so studio images need their own.
+STUDIO_GS_BUCKET_NAME = os.environ.get("STUDIO_GS_BUCKET_NAME")
+if STUDIO_GS_BUCKET_NAME == GS_BUCKET_NAME:
+    STUDIO_GS_BUCKET_NAME = None
+if STUDIO_GS_BUCKET_NAME:
+    STORAGES["studio"] = {
+        "BACKEND": "storages.backends.gcloud.GoogleCloudStorage",
+        "OPTIONS": {
+            "bucket_name": STUDIO_GS_BUCKET_NAME,
+            "default_acl": None,
+            "querystring_auth": True,
+            "blob_chunk_size": 2 * 1024 * 1024,
+        },
+    }
+else:
+    STORAGES["studio"] = {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    }
+
+STUDIO_DEFAULT_DAILY_LIMIT = int(os.environ.get("STUDIO_DEFAULT_DAILY_LIMIT") or 50)
+
 REDIS_URL = os.environ.get("REDIS_URL")
 if REDIS_URL:
     CHANNEL_LAYERS = {
@@ -144,7 +177,18 @@ CSRF_TRUSTED_ORIGINS = [
         "https://prompt-battle-erzsapt6ia-ez.a.run.app,https://prompt-battle-710763785950.europe-west4.run.app"
     ).split(",")
     if origin.strip()
-] + ["http://localhost:8000", "http://127.0.0.1:8000"]
+] + ["http://localhost:8000", "http://127.0.0.1:8000"] + [f"https://{host}" for host in STUDIO_HOSTS]
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS += [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://studio.localhost:8000",
+    ]
+CSRF_FAILURE_VIEW = "studio.views.csrf_failure"
+
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

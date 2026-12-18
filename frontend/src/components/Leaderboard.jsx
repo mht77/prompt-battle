@@ -37,7 +37,7 @@ export default function Leaderboard() {
           if (isWinner) {
             backgroundStyle = "rgba(124, 77, 255, 0.1)";
           } else if (isCurrentUser) {
-            backgroundStyle = "rgba(0, 229, 255, 0.1)";
+            backgroundStyle = "rgba(95, 169, 180, 0.1)";
           }
 
           let borderStyle = "var(--border-glass)";

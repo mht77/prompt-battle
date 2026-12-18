@@ -1,0 +1,112 @@
+import { useState } from 'react'
+import { editPrompt, reuseAsReference } from '../actions/drafts'
+import { resend, retry } from '../actions/generations'
+import { copyPrompt } from '../actions/images'
+import { frameRatio, isSlim } from '../ratio'
+import { useStore } from '../store'
+import ImageActions from './ImageActions'
+import PendingStatus from './PendingStatus'
+import Sweep from './Sweep'
+
+const LONG_PROMPT = 320
+
+function Prompt({ generation, live }) {
+  const [expanded, setExpanded] = useState(false)
+  const { prompt, references, size, aspect_ratio: ratio } = generation
+  const long = prompt.length > LONG_PROMPT
+  return (
+    <div className="turn-label">
+      <p className={long && !expanded ? 'turn-prompt is-clamped' : 'turn-prompt'} dir="auto">{prompt}</p>
+      {long && (
+        <button type="button" className="text-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Show less' : 'Show all'}
+        </button>
+      )}
+      {references.length > 0 && (
+        <ul className="turn-references">
+          {references.map(({ id, url }, index) => (
+            <li key={id}><img src={url} alt={`Reference ${index + 1}`} loading="lazy" /></li>
+          ))}
+        </ul>
+      )}
+      <p className="turn-meta">
+        <span>{ratio === 'auto' ? 'Auto shape' : ratio}, {size}</span>
+        <button type="button" className="text-button" onClick={() => copyPrompt(generation)}>Copy prompt</button>
+      </p>
+      {live && <p className="live-note"><Sweep />Next prompt edits this</p>}
+    </div>
+  )
+}
+
+function failureTitle(code, model) {
+  switch (code) {
+    case 'refused': return `${model} turned this one down`
+    case 'timeout': return 'This took too long'
+    case 'overloaded': return `${model} is busy`
+    case 'not_configured': return 'Studio isn’t set up yet'
+    case 'unsent': return 'Not sent'
+    default: return 'No image this time'
+  }
+}
+
+function Failure({ generation, busy }) {
+  const model = useStore((state) => state.session.config.model_label)
+  const code = generation.error?.code
+  const unsent = generation.status === 'unsent'
+  const actions = [
+    <button key="again" type="button" className="button" disabled={busy} onClick={() => (unsent ? resend(generation.id) : retry(generation))}>
+      {unsent ? 'Send again' : 'Try again'}
+    </button>,
+    <button key="edit" type="button" className="button" onClick={() => editPrompt(generation)}>Edit prompt</button>,
+  ]
+  if (code === 'refused') actions.reverse()
+  return (
+    <div className="failure">
+      <p className="failure-title">{failureTitle(code, model)}</p>
+      <p dir="auto">{generation.error?.message ?? 'Something went wrong while making this image.'}</p>
+      {code !== 'not_configured' && <div className="failure-actions">{actions}</div>}
+    </div>
+  )
+}
+
+function Picture({ generation, previous, busy, onView }) {
+  const pending = generation.status === 'pending'
+  const ratio = frameRatio(generation, previous)
+  const className = ['frame', pending && 'is-pending', isSlim(ratio) && 'is-slim'].filter(Boolean).join(' ')
+  return (
+    <>
+      <div className={className} style={{ '--ratio': ratio }}>
+        {!pending && (
+          <button type="button" className="frame-button" aria-label={`Open full screen: ${generation.prompt}`} onClick={() => onView(generation.id)}>
+            <img
+              className={generation.fresh ? 'is-fresh' : undefined}
+              src={generation.preview_url}
+              width={generation.width}
+              height={generation.height}
+              alt={generation.prompt}
+            />
+          </button>
+        )}
+      </div>
+      <div className="turn-footer">
+        {pending
+          ? <PendingStatus generation={generation} />
+          : <ImageActions generation={generation} busy={busy} onRetry={retry} onReuse={reuseAsReference} />}
+      </div>
+    </>
+  )
+}
+
+export default function Turn({ generation, previous, live, busy, onView }) {
+  const hasPicture = generation.status === 'pending' || generation.status === 'done'
+  return (
+    <li className="turn">
+      <Prompt generation={generation} live={live} />
+      <div className="turn-result">
+        {hasPicture
+          ? <Picture generation={generation} previous={previous} busy={busy} onView={onView} />
+          : <Failure generation={generation} busy={busy} />}
+      </div>
+    </li>
+  )
+}

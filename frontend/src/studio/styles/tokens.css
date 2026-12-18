@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light dark;
+
+  --font: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
+  --radius-picture: 4px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+[data-theme='dark'],
+.viewer {
+  color-scheme: dark;
+}
+
+/* The viewer is listed so its colours follow its own colour scheme, not the page's. */
+:root,
+.viewer {
+  --ground: light-dark(#f6f9fc, #060a13);
+  --surface: light-dark(#e9f0f7, #0c1424);
+  --raised: light-dark(#ffffff, #16213a);
+  --field: light-dark(#ffffff, #0c1424);
+  --hover: light-dark(#d9e5f0, #16213a);
+  --line: light-dark(#cbd8e4, #22304b);
+  --control: light-dark(#687d92, #647a99);
+  --frame: light-dark(#d9e5f0, #0e1a30);
+  --floor: light-dark(#c3d5e5, #17294a);
+  --text: light-dark(#07131f, #f1f6fa);
+  --muted: light-dark(#485b6e, #9aabbd);
+  --live: light-dark(#00639a, #5fa9b4);
+  --live-hover: light-dark(#004d78, #84bfc8);
+  --on-live: light-dark(#ffffff, #03131f);
+  --live-wash: light-dark(#cde6f6, #10303b);
+  --danger: light-dark(#a8231a, #dd978c);
+  --danger-fill: light-dark(#a8231a, #dd978c);
+  --on-danger: light-dark(#ffffff, #2a0703);
+  --danger-wash: light-dark(#fbe9e6, #241a20);
+  --danger-line: light-dark(#d99a93, #74504f);
+  --scrim: light-dark(rgb(7 19 31 / 0.48), rgb(2 5 11 / 0.72));
+  --shadow: 0 12px 32px light-dark(rgb(7 19 31 / 0.18), rgb(0 0 0 / 0.5));
+}

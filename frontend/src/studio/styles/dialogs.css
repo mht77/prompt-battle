@@ -1,0 +1,146 @@
+dialog {
+  border: 0;
+  padding: 0;
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: var(--scrim);
+}
+
+.small-dialog {
+  width: min(400px, 100vw - 32px);
+  background: var(--raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+}
+
+.small-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+
+.small-dialog p:not(.form-error, .field-error) {
+  color: var(--muted);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.viewer {
+  --ground: #03060c;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+}
+
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: env(safe-area-inset-top) 12px 0 24px;
+}
+
+.viewer-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-stage {
+  position: relative;
+  min-height: 0;
+  touch-action: pan-y pinch-zoom;
+}
+
+.viewer-stage > img {
+  position: absolute;
+  inset: 0 80px;
+  width: calc(100% - 160px);
+  height: 100%;
+  object-fit: contain;
+}
+
+.viewer-step {
+  position: absolute;
+  top: calc(50% - 22px);
+}
+
+.viewer-step.is-previous {
+  left: 18px;
+}
+
+.viewer-step.is-next {
+  right: 18px;
+}
+
+.viewer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 16px 24px max(20px, env(safe-area-inset-bottom));
+}
+
+.viewer-prompt {
+  max-width: 56ch;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.viewer .toast-area {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.viewer .image-actions {
+  flex: none;
+  margin: 0 -12px 0 0;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 859px) {
+  .viewer-bar {
+    padding-left: 16px;
+    padding-right: 6px;
+  }
+
+  .viewer-stage > img {
+    inset: 0;
+    width: 100%;
+  }
+
+  .viewer-step {
+    display: none;
+  }
+
+  .viewer-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  }
+
+  .viewer .image-actions {
+    margin: 0 -6px;
+  }
+}
+
+.viewer-footer .text-button {
+  margin-top: -3px;
+}

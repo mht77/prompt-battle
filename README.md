@@ -16,7 +16,7 @@ A real-time multiplayer online game where an Admin narrating the game projects a
 ## Local Setup
 
 ### 1. Backend (Django)
-Ensure you have Python 3.11+ installed.
+Ensure you have Python 3.12+ installed.
 
 1. Navigate to `/backend`.
 2. Activate the virtual environment:
@@ -67,3 +67,55 @@ docker build -t prompt-battle .
 docker run -p 8080:8080 -e GEMINI_API_KEY="your_key" prompt-battle
 ```
 This multi-stage Docker build compiles the React bundle, embeds it into Django's static directories, collects static assets via WhiteNoise, and launches the Daphne ASGI server.
+
+**Database:** production uses the `prompt_battle` database on the Cloud SQL instance `digitallibrary-db` (shared with the `digitallibrary` app). Without `DB_HOST` the app falls back to SQLite, which on Cloud Run is erased at every restart.
+
+First-time setup, before the first deploy, from the repository root. This creates the database user with a random password, saves it as the GitHub secret `DB_PASSWORD`, and copies it to the clipboard so you can keep it in a password manager:
+
+```bash
+PW=$(openssl rand -hex 32) && gcloud sql users create prompt_battle --project=abiding-circle-465518-e7 --instance=digitallibrary-db --password="$PW" && printf %s "$PW" | gh secret set DB_PASSWORD && printf %s "$PW" | pbcopy; unset PW
+```
+
+After that deploy, create your `/admin/` login. Install [cloud-sql-proxy](https://cloud.google.com/sql/docs/postgres/sql-proxy) and leave it running in one terminal:
+
+```bash
+cloud-sql-proxy --gcloud-auth --port 5433 abiding-circle-465518-e7:europe-west4:digitallibrary-db
+```
+
+In another, from the repository root (it asks for the database password first):
+
+```bash
+read -s "DB_PASSWORD?Database password: " && export DB_PASSWORD && DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=prompt_battle DB_USER=prompt_battle .venv/bin/python backend/manage.py createsuperuser; unset DB_PASSWORD
+```
+
+---
+
+## Studio (`studio.thecityfriends.com`)
+
+An invite-only image chat app on the same service, using Nano Banana 3 (`gemini-nano-banana-3`). Requests for a host in `STUDIO_HOSTS` go to the `backend/studio` app and the `frontend/studio.html` page; every other host gets the game.
+
+**Approving people:** new sign-ups are inactive. In `/admin/` → Users, filter by approval, select them and run *Approve selected users*. The same page shows each person's image count and estimated spend, and lets you change their daily limit (empty means no limit).
+
+**Local:** run the backend on port 8000, then open `http://localhost:5173/static/studio.html` (Vite) or, after a frontend build copied into `backend/static`, `http://studio.localhost:8000`. Without `GEMINI_API_KEY` it returns mock images.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `STUDIO_HOSTS` | `studio.thecityfriends.com,studio.localhost` | Hosts that serve Studio |
+| `STUDIO_GS_BUCKET_NAME` | unset | Private bucket for Studio images; required in production, because the game's bucket is public |
+| `STUDIO_DEFAULT_DAILY_LIMIT` | `50` | Images per person per day |
+
+**First-time production setup:**
+
+```bash
+gcloud storage buckets create gs://thecityfriends-studio-images --project=abiding-circle-465518-e7 --location=europe-west4 --uniform-bucket-level-access --public-access-prevention
+```
+
+```bash
+gcloud storage buckets add-iam-policy-binding gs://thecityfriends-studio-images --member=serviceAccount:710763785950-compute@developer.gserviceaccount.com --role=roles/storage.objectAdmin
+```
+
+```bash
+gcloud beta run domain-mappings create --project=abiding-circle-465518-e7 --region=europe-west4 --service=prompt-battle --domain=studio.thecityfriends.com
+```
+
+Then add a DNS record at name.com: `CNAME`, host `studio`, value `ghs.googlehosted.com`.

@@ -24,13 +24,15 @@ def _get_client():
         return None
 
 def generate_target_image(prompt: str) -> bytes:
+    from studio.services import get_game_model  # studio imports this module
+
     client = _get_client()
     if not client:
         return generate_fallback_image(prompt)
     
     try:
         response = client.models.generate_content(
-            model="gemini-3.1-flash-image-preview",
+            model=get_game_model(),
             contents=[prompt],
         )
         if response.parts:

@@ -1,0 +1,263 @@
+.workspace {
+  position: fixed;
+  inset: var(--app-top, 0) 0 auto;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: var(--app-height, 100dvh);
+  overflow: hidden;
+}
+
+.sidebar,
+.drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sidebar {
+  border-right: 1px solid var(--line);
+}
+
+.sidebar-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 68px;
+  padding: 0 12px 0 20px;
+}
+
+.new-chat {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0 12px 16px;
+  padding: 0 11px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .new-chat:hover {
+    background: var(--hover);
+  }
+}
+
+.new-chat[aria-current] {
+  background: var(--raised);
+}
+
+.chats {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px;
+}
+
+.chats ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.chats-note {
+  padding: 8px;
+}
+
+.chat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-control);
+}
+
+@media (hover: hover) {
+  .chat:hover {
+    background: var(--hover);
+  }
+}
+
+.chat.is-active {
+  background: var(--raised);
+}
+
+.chat > a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 0 8px 8px;
+  border-radius: var(--radius-control);
+}
+
+.chat img,
+.chat-blank {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-picture);
+  object-fit: cover;
+  background: var(--frame);
+  overflow: hidden;
+}
+
+.chat-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chat.is-active .chat-title {
+  font-weight: 600;
+}
+
+.chat-more {
+  flex: none;
+  color: var(--muted);
+}
+
+.appearance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 4px 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 20px;
+}
+
+.account .text-button {
+  flex: none;
+}
+
+.account-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scroller,
+.dock {
+  scrollbar-gutter: stable;
+}
+
+.dock {
+  flex: none;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.drawer {
+  width: min(320px, 100vw - 56px);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.toast-area {
+  position: relative;
+  z-index: 1;
+  height: 0;
+}
+
+.toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding: 8px 16px;
+  background: var(--text);
+  color: var(--ground);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow);
+}
+
+.toast .text-button {
+  text-decoration-color: currentColor;
+}
+
+@media (hover: hover) {
+  .chat-more {
+    opacity: 0;
+  }
+
+  .chat:hover .chat-more,
+  .chat.is-active .chat-more,
+  .chat-more:focus-visible,
+  .chat-more[aria-expanded='true'] {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 859px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: calc(52px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 6px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar-title {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

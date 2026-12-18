@@ -12,6 +12,7 @@ env:
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   REGION: europe-west4
   SERVICE_NAME: prompt-battle
+  CLOUD_SQL_INSTANCE: ${{ secrets.GCP_PROJECT_ID }}:europe-west4:digitallibrary-db
 
 jobs:
   deploy:
@@ -57,14 +58,17 @@ jobs:
             DJANGO_SECRET_KEY=${{ secrets.DJANGO_SECRET_KEY }}
             ALLOWED_HOSTS=${{ secrets.ALLOWED_HOSTS }}
             CORS_ALLOWED_ORIGINS=${{ secrets.CORS_ALLOWED_ORIGINS }}
-            DB_HOST=${{ secrets.DB_HOST }}
-            DB_NAME=${{ secrets.DB_NAME }}
-            DB_USER=${{ secrets.DB_USER }}
+            DB_HOST=/cloudsql/${{ env.CLOUD_SQL_INSTANCE }}
+            DB_NAME=prompt_battle
+            DB_USER=prompt_battle
             DB_PASSWORD=${{ secrets.DB_PASSWORD }}
-            DB_PORT=${{ secrets.DB_PORT }}
+            STUDIO_GS_BUCKET_NAME=thecityfriends-studio-images
           flags: |
             --allow-unauthenticated
             --session-affinity
             --timeout=3600
             --max-instances=1
+            --min=0
+            --memory=1Gi
+            --set-cloudsql-instances=${{ env.CLOUD_SQL_INSTANCE }}
 

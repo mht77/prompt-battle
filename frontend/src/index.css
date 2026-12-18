@@ -20,28 +20,28 @@
   --bg-main: radial-gradient(circle at 50% 50%, #0d0f12 0%, #000000 100%);
   --bg-card: rgba(255, 255, 255, 0.02);
   --bg-card-hover: rgba(255, 255, 255, 0.04);
-  --border-glass: 1px solid rgba(0, 229, 255, 0.1);
-  --border-focus: 1px solid #00e5ff;
+  --border-glass: 1px solid rgba(95, 169, 180, 0.1);
+  --border-focus: 1px solid #5fa9b4;
   
   --text-primary: #ffffff;
   --text-secondary: #8e9a9d;
   --text-muted: #4e5a5c;
   
-  --primary: #00e5ff;
-  --primary-glow: rgba(0, 229, 255, 0.3);
-  --secondary: #00e5ff;
-  --secondary-glow: rgba(0, 229, 255, 0.3);
+  --primary: #5fa9b4;
+  --primary-glow: rgba(95, 169, 180, 0.3);
+  --secondary: #5fa9b4;
+  --secondary-glow: rgba(95, 169, 180, 0.3);
   --accent: #ffffff;
   --accent-glow: rgba(255, 255, 255, 0.2);
   
-  --success: #00ffd8;
+  --success: #6fb8a6;
   --warning: #ffffff;
   
   --font-title: 'Outfit', 'Plus Jakarta Sans', sans-serif;
   --font-body: 'Plus Jakarta Sans', sans-serif;
   
-  --shadow-neon: 0 8px 32px 0 rgba(0, 229, 255, 0.08);
-  --shadow-neon-hover: 0 12px 48px 0 rgba(0, 229, 255, 0.2);
+  --shadow-neon: 0 8px 32px 0 rgba(95, 169, 180, 0.08);
+  --shadow-neon-hover: 0 12px 48px 0 rgba(95, 169, 180, 0.2);
   --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   --radius-lg: 16px;
   --radius-md: 10px;
@@ -204,7 +204,7 @@ h1, h2, h3, h4, h5, h6 {
   background: transparent;
   color: var(--secondary);
   border: 1px solid var(--secondary);
-  box-shadow: 0 4px 14px 0 rgba(0, 229, 255, 0.1);
+  box-shadow: 0 4px 14px 0 rgba(95, 169, 180, 0.1);
 }
 
 .btn-secondary:hover:not(:disabled) {

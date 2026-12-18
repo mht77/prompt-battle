@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f9fc" media="(prefers-color-scheme: light)" data-scheme="light" />
+    <meta name="theme-color" content="#060a13" media="(prefers-color-scheme: dark)" data-scheme="dark" />
+    <script>
+      window.applyTheme = (theme) => {
+        const fixed = theme === 'light' || theme === 'dark'
+        if (fixed) document.documentElement.dataset.theme = theme
+        else delete document.documentElement.dataset.theme
+        document.querySelector('meta[name="color-scheme"]').content = fixed ? theme : 'light dark'
+        for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+          const { scheme } = meta.dataset
+          meta.media = fixed ? (scheme === theme ? 'all' : 'not all') : `(prefers-color-scheme: ${scheme})`
+        }
+      }
+      try {
+        window.applyTheme(localStorage.getItem('studio.theme'))
+      } catch {}
+    </script>
+    <meta name="apple-mobile-web-app-title" content="Studio" />
+    <link rel="icon" type="image/svg+xml" href="/studio-favicon.svg" />
+    <link rel="apple-touch-icon" href="/studio-icon-180.png" />
+    <link rel="manifest" href="/studio-manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" />
+    <title>Studio</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/studio/main.jsx"></script>
+  </body>
+</html>

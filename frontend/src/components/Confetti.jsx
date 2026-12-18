@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-const COLORS = ["#00e5ff", "#7c4dff", "#00ffd8", "#ff6b6b", "#ffd700", "#ff69b4", "#00ff88"];
+const COLORS = ["#5fa9b4", "#7c4dff", "#6fb8a6", "#ff6b6b", "#ffd700", "#ff69b4", "#00ff88"];
 const PARTICLE_COUNT = 120;
 
 export default function Confetti() {

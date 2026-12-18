@@ -1,0 +1,11 @@
+**/.env
+**/.venv
+**/venv
+**/__pycache__
+**/node_modules
+**/*.sqlite3
+**/.DS_Store
+.git
+frontend/dist
+backend/media
+gh_action_key.json
