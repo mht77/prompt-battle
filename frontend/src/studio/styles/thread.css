@@ -1,6 +1,5 @@
 .turn,
-.composer-area,
-.empty {
+.composer-area {
   display: grid;
   grid-template-columns: minmax(200px, 260px) minmax(0, 720px);
   column-gap: 32px;
@@ -9,15 +8,12 @@
 }
 
 .empty {
-  min-height: 100%;
-  align-content: center;
-  padding-block: 40px;
-}
-
-.empty-intro {
   display: grid;
   gap: 14px;
-  align-content: start;
+  place-content: center;
+  min-height: 100%;
+  padding: 40px;
+  text-align: center;
 }
 
 .empty-lead {
@@ -288,8 +284,7 @@
 
 @media (max-width: 1179px) {
   .turn,
-  .composer-area,
-  .empty {
+  .composer-area {
     grid-template-columns: minmax(0, 720px);
     row-gap: 16px;
   }
@@ -313,11 +308,6 @@
 
   .frame {
     --max-height: clamp(220px, 100svh - 300px, 520px);
-  }
-
-  .empty {
-    align-content: end;
-    padding-block: 28px 96px;
   }
 
   .image-actions {
