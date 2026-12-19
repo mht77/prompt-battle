@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { editPrompt, reuseAsReference } from '../actions/drafts'
 import { resend, retry } from '../actions/generations'
 import { copyPrompt } from '../actions/images'
+import { heldPhotos, lostPhotos } from '../photos'
 import { frameRatio } from '../ratio'
 import { useStore } from '../store'
 import ImageActions from './ImageActions'
@@ -14,6 +15,8 @@ function Prompt({ generation, live }) {
   const [expanded, setExpanded] = useState(false)
   const { prompt, references, size, aspect_ratio: ratio } = generation
   const long = prompt.length > LONG_PROMPT
+  const pictures = [...references, ...heldPhotos(generation)]
+  const lost = lostPhotos(generation)
   return (
     <div className="turn-label">
       <p className={long && !expanded ? 'turn-prompt is-clamped' : 'turn-prompt'} dir="auto">{prompt}</p>
@@ -22,9 +25,9 @@ function Prompt({ generation, live }) {
           {expanded ? 'Show less' : 'Show all'}
         </button>
       )}
-      {references.length > 0 && (
+      {pictures.length > 0 && (
         <ul className="turn-references">
-          {references.map(({ id, url }, index) => (
+          {pictures.map(({ id, url }, index) => (
             <li key={id}><img src={url} alt={`Reference ${index + 1}`} loading="lazy" /></li>
           ))}
         </ul>
@@ -32,6 +35,7 @@ function Prompt({ generation, live }) {
       <p className="turn-meta">
         <span>{ratio === 'auto' ? 'Auto shape' : ratio}, {size}</span>
         <button type="button" className="text-button" onClick={() => copyPrompt(generation)}>Copy prompt</button>
+        {lost > 0 && <span>{lost === 1 ? 'Your photo wasn’t kept' : `Your ${lost} photos weren’t kept`}</span>}
         {live && <span className="live-note"><Sweep />Next prompt edits this</span>}
       </p>
     </div>
@@ -54,7 +58,7 @@ function Failure({ generation, busy }) {
   const code = generation.error?.code
   const unsent = generation.status === 'unsent'
   const actions = [
-    <button key="again" type="button" className="button" disabled={busy} onClick={() => (unsent ? resend(generation.id) : retry(generation))}>
+    lostPhotos(generation) <= 0 && <button key="again" type="button" className="button" disabled={busy} onClick={() => (unsent ? resend(generation.id) : retry(generation))}>
       {unsent ? 'Send again' : 'Try again'}
     </button>,
     <button key="edit" type="button" className="button" onClick={() => editPrompt(generation)}>Edit prompt</button>,

@@ -91,6 +91,9 @@ class Generation(models.Model):
     prompt = models.TextField()
     size = models.CharField(max_length=8)
     aspect_ratio = models.CharField(max_length=8)
+    photo_count = models.PositiveSmallIntegerField(
+        default=0, db_default=0, help_text="Photos the user added. The photos themselves are never stored."
+    )
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     error_code = models.CharField(max_length=32, blank=True)
     error_message = models.TextField(blank=True)

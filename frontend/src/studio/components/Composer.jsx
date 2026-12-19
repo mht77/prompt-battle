@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { removeReference, setDraftText, startFresh } from '../actions/drafts'
+import { addPhotos, removeReference, setDraftText, startFresh } from '../actions/drafts'
 import { sendPrompt } from '../actions/generations'
 import { useIsTouch } from '../hooks'
 import { loadSettings, saveSettings, validSettings } from '../preferences'
@@ -46,6 +46,8 @@ export default function Composer({ conversationKey, thread }) {
   const draft = useStore((state) => state.drafts[conversationKey]) ?? EMPTY_DRAFT
   const [chosen, setChosen] = useState(loadSettings)
   const textarea = useRef(null)
+  const picker = useRef(null)
+  const [adding, setAdding] = useState(false)
   const touch = useIsTouch()
 
   const { size, aspectRatio } = validSettings(chosen, config)
@@ -53,7 +55,7 @@ export default function Composer({ conversationKey, thread }) {
   const tooLong = prompt.length > config.max_prompt_chars
   const limitReached = usage.daily_limit !== null && usage.used_today >= usage.daily_limit
   const unsettled = thread.pending || isLocalKey(conversationKey)
-  const canSend = Boolean(prompt) && !tooLong && !limitReached && !unsettled
+  const canSend = Boolean(prompt) && !tooLong && !limitReached && !unsettled && !adding
 
   useLayoutEffect(() => {
     const element = textarea.current
@@ -73,6 +75,15 @@ export default function Composer({ conversationKey, thread }) {
 
   const send = () => {
     if (canSend) sendPrompt(conversationKey, { prompt, refs: draft.refs, size, aspectRatio })
+  }
+
+  const onPhotos = async ({ target }) => {
+    const files = [...target.files]
+    target.value = ''
+    if (files.length === 0) return
+    setAdding(true)
+    await addPhotos(conversationKey, files)
+    setAdding(false)
   }
 
   const onKeyDown = (event) => {
@@ -124,6 +135,13 @@ export default function Composer({ conversationKey, thread }) {
             onKeyDown={onKeyDown}
           />
           <div className="tools">
+            <input ref={picker} type="file" accept="image/*" multiple hidden onChange={onPhotos} />
+            <button
+              type="button" className="tool" aria-label="Add a photo" title="Add a photo"
+              disabled={adding || draft.refs.length >= config.max_references} onClick={() => picker.current.click()}
+            >
+              <Icon name="photo" />
+            </button>
             <RatioPicker options={config.aspect_ratios} value={aspectRatio} onChange={(value) => choose({ aspectRatio: value })} />
             <SizePicker options={config.sizes} value={size} onChange={(value) => choose({ size: value })} />
             <button type="submit" className="button button-primary send" disabled={!canSend}>

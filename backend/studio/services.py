@@ -56,7 +56,7 @@ def today_start():
 def counted_today():
     """Generations that count towards the daily limit: all but the ones that cost nothing."""
     # Gemini may still finish, and bill, a call that timed out here.
-    unbilled = Q(status=Generation.Status.FAILED, interaction_id="") & ~Q(error_code="timeout")
+    unbilled = Q(status=Generation.Status.FAILED, interaction_id="", output_tokens=None) & ~Q(error_code="timeout")
     return Q(created_at__gte=today_start()) & ~unbilled
 
 
@@ -116,6 +116,7 @@ def start_generation(
     model,
     conversation_id=None,
     sources=(),
+    photo_count=0,
     retry_of=None,
 ):
     """Returns (generation, created). Pass the same `sources` on to run_generation."""
@@ -155,6 +156,7 @@ def start_generation(
                 size=size,
                 aspect_ratio=aspect_ratio,
                 model_name=model,
+                photo_count=photo_count,
             )
             # Named before they are copied, so if that fails a retry fails too instead of leaving them out.
             if retry_of:
@@ -198,8 +200,11 @@ def latest_image(conversation):
     )
 
 
-def run_generation(generation, sources=()):
-    """Makes the image. Blocks until the row is finished, and always leaves it non-pending."""
+def run_generation(generation, sources=(), photos=()):
+    """Makes the image. Blocks until the row is finished, and always leaves it non-pending.
+
+    `photos` are JPEG bytes that go to Gemini and nowhere else.
+    """
     result = None
     references = []
     try:
@@ -208,7 +213,7 @@ def run_generation(generation, sources=()):
             _copy_sources(sources, references)
         gemini.check_configured()
         with _slot(generation):
-            result = _call_gemini(generation, references)
+            result = _call_gemini(generation, references, photos)
             _finish(generation, result)
     except GenerationError as e:
         _fail(generation, e.code, e.message, result)
@@ -257,17 +262,20 @@ def _keep_alive(generation):
         raise Abandoned
 
 
-def _call_gemini(generation, references):
+def _call_gemini(generation, references, photos):
     _keep_alive(generation)
     model = generation.model_name
     parent = generation.parent
     references = [reference.image for reference in references]
-    previous_id = parent.interaction_id if parent and parent.model_name == model else None
+    previous_id = None
+    if parent and parent.model_name == model and not photos and not parent.photo_count:
+        previous_id = parent.interaction_id
     request = {
         "model": model,
         "prompt": generation.prompt,
         "size": generation.size,
         "aspect_ratio": generation.aspect_ratio,
+        "store": not photos,
     }
     # Nothing below may query before Gemini answers, or the connection stays open for minutes.
     close_old_connections()
@@ -280,10 +288,10 @@ def _call_gemini(generation, references):
             logger.warning("Interaction of generation %s is gone; sending its image instead", parent.pk)
             _keep_alive(generation)
             close_old_connections()
-    return gemini.generate(**request, images=_read_images(references, parent))
+    return gemini.generate(**request, images=_read_images(references, parent, photos))
 
 
-def _read_images(references, parent=None):
+def _read_images(references, parent=None, photos=()):
     """Yields one (bytes, mime_type) at a time, so that only the encoded request is ever held whole."""
     if parent:
         with parent.image.storage.open(parent.image.name) as file:
@@ -292,6 +300,8 @@ def _read_images(references, parent=None):
     for reference in references:
         with reference.storage.open(reference.name) as file:
             yield file.read(), REFERENCE_MIME_TYPE
+    for photo in photos:
+        yield photo, REFERENCE_MIME_TYPE
 
 
 def _finish(generation, result):

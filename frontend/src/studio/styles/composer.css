@@ -141,6 +141,12 @@
   }
 }
 
+.tool:disabled {
+  color: var(--control);
+  background: none;
+  cursor: default;
+}
+
 .tool .icon-down {
   color: var(--muted);
 }
@@ -286,7 +292,12 @@
   }
 }
 
-@media (max-width: 359px) {
+@media (max-width: 379px) {
+  .references img {
+    width: 56px;
+    height: 56px;
+  }
+
   .tool .icon-down {
     display: none;
   }

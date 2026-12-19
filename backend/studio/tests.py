@@ -16,6 +16,7 @@ from unittest import mock
 from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -558,6 +559,85 @@ class GenerationTests(StudioTestMixin, TestCase):
         self.assertEqual(self.gemini.calls, [])
 
 
+class PhotoTests(StudioTestMixin, TestCase):
+    def upload(self, path="/api/generations", photos=None, **data):
+        data = {"id": str(uuid.uuid4()), "prompt": "Make it a painting", **data}
+        photos = [make_image()] if photos is None else photos
+        files = [SimpleUploadedFile(f"{n}.jpg", photo, "image/jpeg") for n, photo in enumerate(photos)]
+        return self.client.post(path, {"data": json.dumps(data), "photos": files})
+
+    def test_photo_reaches_gemini_and_is_never_saved(self):
+        exif = Image.Exif()
+        exif[0x010E] = "secret place"
+        photo = make_image(300, 200, exif=exif)
+        self.assertIn(b"secret place", photo)
+        generation = self.upload(photos=[photo]).json()["generation"]
+        self.assertEqual((generation["status"], generation["photo_count"], generation["references"]), ("done", 1, []))
+        [call] = self.gemini.calls
+        [(sent, mime_type)] = call["images"]
+        self.assertEqual((Image.open(io.BytesIO(sent)).size, mime_type, call["store"]), ((300, 200), "image/jpeg", False))
+        self.assertNotIn(b"secret place", sent)
+        self.assertEqual({p.parent.name for p in self.files()}, {"images", "previews"})
+        self.assertEqual(len(self.files()), 2)
+
+    def test_next_edit_uses_the_last_image_instead_of_the_photo(self):
+        conversation = self.upload(photos=[make_image(300, 200)]).json()["conversation"]["id"]
+        self.generate(conversation_id=conversation)
+        self.generate(conversation_id=conversation)
+        _, second, third = self.gemini.calls
+        self.assertEqual([Image.open(io.BytesIO(data)).size for data, _ in second["images"]], [(200, 100)])
+        self.assertNotIn("previous_interaction_id", second)
+        self.assertTrue(second["store"])
+        self.assertEqual(third["previous_interaction_id"], "v1_2")
+
+    def test_photo_added_to_a_chat_joins_its_last_image(self):
+        source = self.source()
+        conversation = self.generate().json()["conversation"]["id"]
+        self.upload(photos=[make_image(300, 200)], conversation_id=conversation, references=[source])
+        call = self.gemini.calls[-1]
+        sizes = [Image.open(io.BytesIO(data)).size for data, _ in call["images"]]
+        self.assertEqual(sizes, [(200, 100), (200, 100), (300, 200)])
+        self.assertNotIn("previous_interaction_id", call)
+
+    def test_anything_but_a_photo_is_rejected(self):
+        bad = {
+            "text": b"hello",
+            "empty": b"",
+            "svg": b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+            "pdf": b"%PDF-1.7",
+            "mp4": b"\x00\x00\x00\x18ftypmp42",
+            "png": make_image(format="PNG"),
+            "gif": make_image(format="GIF"),
+            "truncated": make_image(600, 600)[:900],
+            "huge": make_image(images.MAX_PHOTO_SIDE + 1, 8),
+            "heavy": make_image() + b"\x00" * images.MAX_PHOTO_BYTES,
+        }
+        for name, photo in bad.items():
+            with self.subTest(name):
+                error = self.assertError(self.upload(photos=[make_image(), photo]), 400, "invalid")
+                self.assertIn("photos", error["fields"])
+        self.assertEqual((Generation.objects.count(), self.gemini.calls, self.files()), (0, [], []))
+
+    def test_photos_and_references_share_the_limit(self):
+        source = self.source()
+        self.assertError(self.upload(photos=[make_image()] * 5), 400, "invalid")
+        self.assertError(self.upload(photos=[make_image()] * 4, references=[source]), 400, "invalid")
+        self.assertEqual(self.upload(photos=[make_image()] * 3, references=[source]).status_code, 200)
+
+    def test_retry_needs_the_photo_again(self):
+        self.gemini.errors = [GenerationError("overloaded", "x")]
+        failed = self.upload().json()["generation"]
+        self.assertIn("photos", self.assertError(self.retry(failed["id"]), 400, "invalid")["fields"])
+        retried = self.upload(f"/api/generations/{failed['id']}/retry").json()["generation"]
+        self.assertEqual((retried["status"], retried["photo_count"]), ("done", 1))
+        self.assertEqual(self.gemini.calls[0], self.gemini.calls[1])
+
+    def test_photos_stay_in_memory(self):
+        photos = [make_image() + b"\x00" * (4 * 1024 * 1024)] * 4
+        with mock.patch("django.core.files.uploadhandler.TemporaryUploadedFile", side_effect=AssertionError):
+            self.assertEqual(self.upload(photos=photos).status_code, 200)
+
+
 class ConversationTests(StudioTestMixin, TestCase):
     def test_list_and_rename(self):
         old = self.generate(prompt="First " * 40).json()["conversation"]
@@ -1022,6 +1102,12 @@ class GeminiClientTests(SimpleTestCase):
         _, [(_, body)] = self.call(lambda n: interaction(steps=image_step(make_image())))
         self.assertEqual(body["response_format"], {"type": "image", "image_size": "1K"})
         self.assertEqual(body["input"], "hi")
+
+    def test_unstored_call(self):
+        _, [(_, body)] = self.call(lambda n: interaction(steps=image_step(make_image())), store=False)
+        self.assertIs(body["store"], False)
+        _, [(_, body)] = self.call(lambda n: interaction(steps=image_step(make_image())))
+        self.assertNotIn("store", body)
 
     def test_refusal(self):
         steps = [{"type": "model_output", "content": [{"type": "text", "text": "I can't draw that."}]}]

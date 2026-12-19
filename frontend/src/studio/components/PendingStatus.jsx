@@ -1,7 +1,6 @@
 import { useNow } from '../hooks'
 
 const EXPECTATIONS = {
-  '1K': 'Usually about 10 seconds.',
   '2K': '2K usually takes a little longer than 1K.',
   '4K': '4K takes longer than the smaller sizes.',
 }

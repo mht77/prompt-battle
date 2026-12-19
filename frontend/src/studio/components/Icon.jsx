@@ -6,6 +6,7 @@ const PATHS = {
   copy: 'M8 8h9v9H8zM12 8V3H3v9h5',
   retry: 'M16 8a6.5 6.5 0 1 0 .5 3M16 3v5h-5',
   reference: 'M3 3h9v9H3zM17 8v9H8M17 17l-4-4',
+  photo: 'M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4M13.5 7.5h.01',
   left: 'M12 4l-6 6 6 6',
   right: 'M8 4l6 6-6 6',
   down: 'M6 8l4 4 4-4',

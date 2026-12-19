@@ -21,12 +21,13 @@ function csrfToken() {
 async function send(method, path, body) {
   const headers = { Accept: 'application/json' }
   if (method !== 'GET') headers['X-CSRFToken'] = csrfToken()
-  if (body) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  if (body && !isForm) headers['Content-Type'] = 'application/json'
 
   let response = null
   let data = null
   try {
-    response = await fetch(path, { method, headers, body: body && JSON.stringify(body), credentials: 'same-origin' })
+    response = await fetch(path, { method, headers, body: isForm ? body : body && JSON.stringify(body), credentials: 'same-origin' })
     if (response.status === 204) return null
     data = await response.json()
   } catch {
@@ -66,6 +67,14 @@ export const getConversation = (id) => request('GET', `/api/conversations/${id}`
 export const renameConversation = (id, title) => request('PATCH', `/api/conversations/${id}`, { title })
 export const deleteConversation = (id) => request('DELETE', `/api/conversations/${id}`)
 
+function withPhotos(data, photos) {
+  if (photos.length === 0) return data
+  const form = new FormData()
+  form.append('data', JSON.stringify(data))
+  for (const photo of photos) form.append('photos', photo, 'photo.jpg')
+  return form
+}
+
 export const getGeneration = (id) => request('GET', `/api/generations/${id}`)
-export const retryGeneration = (sourceId, id) => request('POST', `/api/generations/${sourceId}/retry`, { id })
-export const createGeneration = (details) => request('POST', '/api/generations', details)
+export const retryGeneration = (sourceId, id, photos) => request('POST', `/api/generations/${sourceId}/retry`, withPhotos({ id }, photos))
+export const createGeneration = (details, photos) => request('POST', '/api/generations', withPhotos(details, photos))

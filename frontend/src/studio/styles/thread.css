@@ -157,28 +157,34 @@
   background: var(--floor);
 }
 
+/* One unit is 1px, shrinking so the ball keeps room to roll in small or narrow frames. */
+.loader > * {
+  --u: min(1px, 100cqw / 280, 100cqh / 170);
+}
+
 .loader-wall {
   position: absolute;
-  inset: 0 0 64px 56px;
+  inset: 0 0 calc(64 * var(--u)) calc(56 * var(--u));
   background: var(--frame);
-  border-bottom-left-radius: 88px;
+  border-bottom-left-radius: calc(88 * var(--u));
 }
 
 .roller {
   position: absolute;
-  left: 128px;
-  right: 54px;
-  bottom: 38px;
-  height: 32px;
+  left: calc(128 * var(--u));
+  right: calc(54 * var(--u));
+  bottom: calc(38 * var(--u));
+  height: calc(32 * var(--u));
   animation: slide 1900ms infinite alternate;
 }
 
 .roller-arm {
   position: absolute;
   left: 0;
-  width: 32px;
-  height: 32px;
-  transform-origin: 16px -50px;
+  bottom: 0;
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  transform-origin: calc(16 * var(--u)) calc(-50 * var(--u));
   animation: drop 1900ms infinite alternate;
 }
 
@@ -189,16 +195,15 @@
   background: var(--live);
 }
 
-/* Too small for the ball to roll. */
-@container loader (max-width: 200px) or (max-height: 160px) {
-  .loader-wall {
-    inset: 0 0 25% 25%;
-    border-bottom-left-radius: 24px;
-    animation: breathe 1200ms ease-in-out infinite alternate;
+/* The box is as tall as the ball's fall, so the keyframes can use percentages. */
+@container loader (max-aspect-ratio: 99/100) {
+  .roller {
+    height: calc(100cqh - 176 * var(--u));
+    animation-name: fall-and-slide;
   }
 
-  .roller {
-    display: none;
+  .roller-arm {
+    animation-name: round-the-curve;
   }
 }
 
@@ -309,6 +314,17 @@
 @keyframes drop {
   0% { transform: rotate(80deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.6); }
   20%, 100% { transform: rotate(0deg); }
+}
+
+@keyframes fall-and-slide {
+  0% { transform: translate(0, -100%); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  60%, 73% { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  100% { transform: translate(100%, 0); }
+}
+
+@keyframes round-the-curve {
+  0%, 60% { transform: rotate(90deg); animation-timing-function: linear; }
+  73%, 100% { transform: rotate(0deg); }
 }
 
 @keyframes breathe {

@@ -96,6 +96,8 @@ An invite-only image chat app on the same service, using Nano Banana 3 (`gemini-
 
 **Approving people:** new sign-ups are inactive. In `/admin/` → Users, filter by approval, select them and run *Approve selected users*. The same page shows each person's image count and estimated spend, and lets you change their daily limit (empty means no limit).
 
+**Photos:** people can add photos to a prompt. The browser shrinks them to JPEG, the server passes them to Gemini with `store=false`, and they are never saved; only how many there were is recorded. The next edit continues from the last generated image.
+
 **Local:** run the backend on port 8000, then open `http://localhost:5173/static/studio.html` (Vite) or, after a frontend build copied into `backend/static`, `http://studio.localhost:8000`. Without `GEMINI_API_KEY` it returns mock images.
 
 | Variable | Default | Purpose |

@@ -64,8 +64,11 @@ def _client(**http_options):
     )
 
 
-def generate(*, model, prompt, size, aspect_ratio, images=(), previous_interaction_id=None):
-    """Makes one image. `images` yields (bytes, mime_type) pairs to place before the prompt."""
+def generate(*, model, prompt, size, aspect_ratio, images=(), previous_interaction_id=None, store=True):
+    """Makes one image. `images` yields (bytes, mime_type) pairs to place before the prompt.
+
+    Without `store` Gemini keeps no history of the call, so no later one can continue from it.
+    """
     if not _api_key():
         return _mock(prompt, size, aspect_ratio)
 
@@ -86,6 +89,8 @@ def generate(*, model, prompt, size, aspect_ratio, images=(), previous_interacti
         request["input"] = [*image_parts, {"type": "text", "text": prompt}]
     if previous_interaction_id:
         request["previous_interaction_id"] = previous_interaction_id
+    if not store:
+        request["store"] = False
 
     with _client() as client:
         try:

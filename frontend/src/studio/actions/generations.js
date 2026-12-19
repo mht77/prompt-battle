@@ -1,4 +1,5 @@
 import * as api from '../api'
+import { heldPhotos, lostPhotos } from '../photos'
 import { getRouteKey, isConversationKey, isLocalKey, navigate, NEW } from '../router'
 import { dispatch, getState } from '../store'
 import { uuid } from '../uuid'
@@ -106,10 +107,12 @@ function report(generation, conversation, viewing) {
 }
 
 async function post(id) {
-  const { request, retryOf } = getState().generations[id]
+  const generation = getState().generations[id]
+  const { request, retryOf } = generation
+  const photos = heldPhotos(generation).map((ref) => ref.photo)
   watch(id, { posting: true, delay: FIRST_POLL_MS })
   try {
-    receive(await (retryOf ? api.retryGeneration(retryOf, id) : api.createGeneration(request)))
+    receive(await (retryOf ? api.retryGeneration(retryOf, id, photos) : api.createGeneration(request, photos)))
     // A browser may repeat a dropped POST by itself, and then the answer can still be "pending".
     keepPolling(id)
   } catch (error) {
@@ -130,6 +133,7 @@ export function sendPrompt(key, { prompt, refs, size, aspectRatio }) {
   const id = uuid()
   const now = new Date()
   const isNew = key === NEW
+  const images = refs.filter((ref) => !ref.photo)
   const threadKey = isNew ? `local-${id}` : key
 
   dispatch({ type: 'draft/changed', key, patch: { text: '', refs: [], notice: null } })
@@ -143,8 +147,9 @@ export function sendPrompt(key, { prompt, refs, size, aspectRatio }) {
       aspect_ratio: aspectRatio,
       status: 'pending',
       error: null,
-      references: refs,
+      references: images,
       sources: refs,
+      photo_count: refs.length - images.length,
       created_at: now.toISOString(),
       startedAt: now.getTime(),
       request: {
@@ -152,7 +157,7 @@ export function sendPrompt(key, { prompt, refs, size, aspectRatio }) {
         prompt,
         size,
         aspect_ratio: aspectRatio,
-        references: refs.map((ref) => ref.id),
+        references: images.map((ref) => ref.id),
         ...(!isNew && { conversation_id: key }),
       },
     },
@@ -163,6 +168,10 @@ export function sendPrompt(key, { prompt, refs, size, aspectRatio }) {
 }
 
 export function retry(source) {
+  if (lostPhotos(source) > 0) {
+    showToast('Photos aren’t kept, so this can’t be tried again. Add the photo to a new prompt.')
+    return
+  }
   const id = uuid()
   const now = new Date()
   dispatch({
@@ -177,6 +186,7 @@ export function retry(source) {
       height: source.height,
       references: source.references,
       sources: source.sources,
+      photo_count: source.photo_count,
       status: 'pending',
       error: null,
       created_at: now.toISOString(),

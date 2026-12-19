@@ -4,7 +4,7 @@ import Popover from './Popover'
 import RatioShape from './RatioShape'
 
 const SIZE_NOTES = {
-  '1K': 'Quickest, about 10 seconds',
+  '1K': 'Quickest',
   '2K': 'Sharper, for large screens',
   '4K': 'Most detail, for printing. Slower',
 }

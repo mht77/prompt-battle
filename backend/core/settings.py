@@ -142,6 +142,9 @@ else:
         "BACKEND": "django.core.files.storage.FileSystemStorage",
     }
 
+# Room for a full set of Studio photos, so that they are never spooled to disk.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 24 * 1024 * 1024
+
 STUDIO_DEFAULT_DAILY_LIMIT = int(os.environ.get("STUDIO_DEFAULT_DAILY_LIMIT") or 50)
 
 REDIS_URL = os.environ.get("REDIS_URL")

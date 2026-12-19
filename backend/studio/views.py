@@ -19,7 +19,7 @@ from django.views.defaults import bad_request as default_bad_request
 from django.views.defaults import server_error as default_server_error
 from google.api_core.exceptions import NotFound
 
-from . import services
+from . import images, services
 from .catalog import DEFAULT_SIZE, SIZES, get_model
 from .errors import ApiError, error_response, invalid, not_found
 from .middleware import URLCONF, is_studio
@@ -65,8 +65,19 @@ def _text(value):
 def _json(request):
     if request.content_type != "application/json":
         raise ApiError("invalid", "The request wasn't understood.")
+    return _parse(request.body)
+
+
+def _json_and_photos(request):
+    """Reads plain JSON, or a form with the JSON in `data` next to the files in `photos`."""
+    if request.content_type != "multipart/form-data":
+        return _json(request), []
+    return _parse(request.POST.get("data", "")), request.FILES.getlist("photos")
+
+
+def _parse(body):
     try:
-        data = json.loads(request.body)
+        data = json.loads(body)
     except ValueError:
         data = None
     if not isinstance(data, dict):
@@ -223,7 +234,7 @@ def _delete_conversation(request, pk):
 
 
 def _create_generation(request):
-    data = _json(request)
+    data, files = _json_and_photos(request)
     generation_id = _uuid(data.get("id"), "id")
     if existing := services.check_id(request.user, generation_id):
         return _generation_response(request.user, existing.pk)
@@ -240,7 +251,8 @@ def _create_generation(request):
     model = _current_model(aspect_ratio)
     conversation_id = data.get("conversation_id")
     conversation_id = _uuid(conversation_id, "conversation_id") if conversation_id else None
-    sources = _find_sources(request.user, data.get("references") or [])
+    sources = _find_sources(request.user, data.get("references") or [], MAX_REFERENCES - len(files))
+    photos = _read_photos(files)
 
     generation, created = services.start_generation(
         request.user,
@@ -251,9 +263,10 @@ def _create_generation(request):
         model=model,
         conversation_id=conversation_id,
         sources=sources,
+        photo_count=len(photos),
     )
     if created:
-        services.run_generation(generation, sources)
+        services.run_generation(generation, sources, photos)
     return _generation_response(request.user, generation.pk)
 
 
@@ -261,9 +274,13 @@ def _retry_generation(request, pk):
     original = services.find_generation(request.user, pk)
     if not original:
         raise not_found()
-    generation_id = _uuid(_json(request).get("id"), "id")
+    data, files = _json_and_photos(request)
+    generation_id = _uuid(data.get("id"), "id")
     if existing := services.check_id(request.user, generation_id):
         return _generation_response(request.user, existing.pk)
+    if len(files) != original.photo_count:
+        raise invalid("photos", "Photos aren't kept, so this can't be tried again. Add the photo to a new prompt.")
+    photos = _read_photos(files)
 
     generation, created = services.start_generation(
         request.user,
@@ -273,10 +290,11 @@ def _retry_generation(request, pk):
         aspect_ratio=original.aspect_ratio,
         model=_current_model(original.aspect_ratio),
         conversation_id=original.conversation_id,
+        photo_count=len(photos),
         retry_of=original,
     )
     if created:
-        services.run_generation(generation)
+        services.run_generation(generation, photos=photos)
     return _generation_response(request.user, generation.pk)
 
 
@@ -287,7 +305,14 @@ def _current_model(aspect_ratio):
     return model.id
 
 
-def _find_sources(user, ids):
+def _read_photos(files):
+    photos = [images.read_photo(file) for file in files]
+    if None in photos:
+        raise invalid("photos", "Only photos can be added. Remove this one and pick another.")
+    return photos
+
+
+def _find_sources(user, ids, limit):
     unusable = invalid("references", "An image you picked isn't available any more. Remove it and try again.")
     if not isinstance(ids, list):
         raise unusable
@@ -295,7 +320,7 @@ def _find_sources(user, ids):
         ids = list(dict.fromkeys(uuid.UUID(id) for id in ids))
     except (ValueError, TypeError, AttributeError):
         raise unusable from None
-    if len(ids) > MAX_REFERENCES:
+    if len(ids) > limit:
         raise invalid("references", f"Pick at most {MAX_REFERENCES} images.")
     sources = services.find_sources(user, ids)
     if sources is None:
@@ -429,6 +454,7 @@ def _generation_json(generation):
             }
             for reference in generation.references.all()
         ],
+        "photo_count": generation.photo_count,
         "created_at": generation.created_at,
     }
 

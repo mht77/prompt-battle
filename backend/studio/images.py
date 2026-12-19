@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from PIL import Image
 
 MAX_REFERENCE_SIDE = 3072
+MAX_PHOTO_SIDE = 4096
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
 PREVIEW_SIDE = 1600
 FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 
@@ -36,6 +38,19 @@ def make_reference(file):
         out = io.BytesIO()
         image.convert("RGB").save(out, "JPEG", quality=92)
         return out.getvalue()
+
+
+def read_photo(file):
+    """Returns a clean JPEG copy of an uploaded photo, or None if it is anything but a JPEG photo."""
+    if file.size > MAX_PHOTO_BYTES:
+        return None
+    try:
+        if max(Image.open(file, formats=["JPEG"]).size) > MAX_PHOTO_SIDE:
+            return None
+        file.seek(0)
+        return make_reference(file)
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        return None
 
 
 def render_output(data):

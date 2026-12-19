@@ -51,6 +51,7 @@ function mergeGeneration(known, incoming, key) {
     key,
     // The server's copies may not be saved yet while the image is being made.
     references: known && incoming.status === 'pending' ? known.references : incoming.references,
+    // Photos live only here, in this tab; the server never keeps them.
     sources: known?.sources,
     startedAt: known?.startedAt ?? Date.parse(incoming.created_at),
     fresh: known?.status === 'pending' ? incoming.status === 'done' : Boolean(known?.fresh),
