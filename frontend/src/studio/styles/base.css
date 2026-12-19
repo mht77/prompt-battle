@@ -288,9 +288,15 @@ a {
   line-height: 1.5rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.brand-short {
+  display: none;
 }
 
 .brand svg {
+  flex: none;
   width: 28px;
   height: 28px;
   border-radius: 6px;

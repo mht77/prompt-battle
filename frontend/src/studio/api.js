@@ -40,7 +40,7 @@ async function send(method, path, body) {
     throw new ApiError({ status, code: 'unexpected', message: 'Something went wrong. Reload the page and try again.' })
   }
   // A gateway error says nothing about whether the server finished the work, same as a dropped connection.
-  throw new ApiError({ status, code: 'network', message: "Can't reach Studio. Check your connection and try again." })
+  throw new ApiError({ status, code: 'network', message: "Can't reach City Friends Studio. Check your connection and try again." })
 }
 
 async function request(method, path, body) {

@@ -9,7 +9,7 @@ const POLL_MS = 3000
 const FIRST_POLL_MS = 1500
 // While a POST is open its own response is expected; polling only covers a connection that hangs.
 const BACKUP_POLL_MS = 15000
-const LOST_MESSAGE = 'This never reached Studio, so no image was made.'
+const LOST_MESSAGE = 'This never reached City Friends Studio, so no image was made.'
 
 const watched = new Map()
 

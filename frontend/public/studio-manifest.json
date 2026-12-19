@@ -1,6 +1,6 @@
 {
-  "name": "Studio",
-  "short_name": "Studio",
+  "name": "City Friends Studio",
+  "short_name": "CF Studio",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#060a13",

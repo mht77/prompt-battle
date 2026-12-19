@@ -13,11 +13,11 @@ export default function Studio() {
   if (status === 'failed') {
     return (
       <main className="notice-page">
-        <h1>Studio didn’t load</h1>
+        <h1>City Friends Studio didn’t load</h1>
         <p>Check your connection, then try again.</p>
         <button type="button" className="button button-primary" onClick={start}>Try again</button>
       </main>
     )
   }
-  return <main className="notice-page" aria-busy="true"><p className="delayed">Opening Studio…</p></main>
+  return <main className="notice-page" aria-busy="true"><p className="delayed">Opening City Friends Studio…</p></main>
 }

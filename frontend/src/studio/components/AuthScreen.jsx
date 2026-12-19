@@ -93,7 +93,7 @@ export default function AuthScreen() {
           <form className="auth-form" onSubmit={submit} noValidate>
             <h1>{signingUp ? 'Sign up' : 'Log in'}</h1>
             {expired && !signingUp && <p>You were logged out. Log in again to carry on. Your prompt is still here.</p>}
-            {signingUp && <p>Studio is for friends. After you sign up, the owner approves your account.</p>}
+            {signingUp && <p>City Friends Studio is private. After you sign up, the owner approves your account.</p>}
             <Field
               label="Username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false"
               value={details.username} onChange={change} errors={problem.fields.username}

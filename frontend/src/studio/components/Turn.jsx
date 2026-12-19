@@ -43,7 +43,7 @@ function failureTitle(code, model) {
     case 'refused': return `${model} turned this one down`
     case 'timeout': return 'This took too long'
     case 'overloaded': return `${model} is busy`
-    case 'not_configured': return 'Studio isn’t set up yet'
+    case 'not_configured': return 'City Friends Studio isn’t set up yet'
     case 'unsent': return 'Not sent'
     default: return 'No image this time'
   }
