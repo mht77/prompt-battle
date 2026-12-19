@@ -429,6 +429,17 @@ class GenerationTests(StudioTestMixin, TestCase):
         for _ in range(3):
             self.assertEqual(self.generate().status_code, 200)
 
+    def test_larger_images_use_more_of_the_limit(self):
+        StudioProfile.objects.update(daily_limit=5)
+        for size, used in [("1K", 1), ("2K", 2.5), ("4K", 4.5)]:
+            self.assertEqual(self.generate(size=size).json()["usage"]["used_today"], used)
+        self.assertIn("reached your limit", self.assertError(self.generate(), 429, "daily_limit")["message"])
+
+        StudioProfile.objects.update(daily_limit=6)
+        error = self.assertError(self.generate(size="4K"), 429, "daily_limit")
+        self.assertIn("A 4K image counts as 2, and you have 1.5 left today.", error["message"])
+        self.assertEqual(self.generate(size="2K").json()["usage"]["used_today"], 6)
+
     def test_pending_rows_count_towards_the_limit(self):
         StudioProfile.objects.update(daily_limit=1)
         self.gemini.during = lambda: self.assertError(self.generate(), 429, "daily_limit")
@@ -936,6 +947,13 @@ class AdminTests(StudioTestMixin, TestCase):
         self.assertError(client.get("/api/conversations"), 401, "unauthenticated")
         self.assertTrue(User.objects.get(username="owner").is_active)
         self.assertContains(self.admin.get("/admin/auth/user/"), "Revoked")
+
+    def test_images_today_are_weighted(self):
+        self.generate(size="2K")
+        self.generate(size="4K")
+        response = self.admin.get("/admin/auth/user/")
+        self.assertContains(response, '<td class="field-images_today">3.5</td>', html=True)
+        self.assertContains(response, '<td class="field-images_total">2</td>', html=True)
 
     def test_user_page_has_the_limit(self):
         response = self.admin.get(f"/admin/auth/user/{self.user.pk}/change/")

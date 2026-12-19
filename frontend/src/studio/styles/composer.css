@@ -52,11 +52,16 @@
   box-shadow: 0 0 0 1px var(--live);
 }
 
-.composer textarea {
+.writing {
+  display: flex;
   flex: 0 1 auto;
-  width: 100%;
   min-height: 44px;
   max-height: 40dvh;
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
   padding: 14px 16px 6px;
   background: none;
   border: 0;
@@ -67,7 +72,7 @@
   overflow-y: auto;
 }
 
-[data-keyboard='open'] .composer textarea {
+[data-keyboard='open'] .writing {
   max-height: 120px;
 }
 
@@ -151,7 +156,94 @@
   color: var(--muted);
 }
 
+.mic {
+  flex: none;
+  align-self: flex-end;
+  margin: 4px 8px 0 -8px;
+}
+
+.mic[aria-pressed='true'] {
+  background: var(--live-wash);
+  color: var(--live);
+}
+
+.icon-stop {
+  fill: currentColor;
+}
+
+.listening {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 10px;
+}
+
+.listening::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--control);
+}
+
+.listening.is-live::before {
+  background: var(--live);
+  animation: listen 900ms ease-in-out infinite alternate;
+}
+
+@keyframes listen {
+  to { opacity: 0.3; }
+}
+
+.listening-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Safari zooms the page into a select with text smaller than this. */
+.listening select {
+  field-sizing: content;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 32px 0 10px;
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.listening option,
+.listening optgroup {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.listening-choice .icon {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .listening select:hover {
+    background: var(--hover);
+  }
+}
+
 .send {
+  flex: none;
   margin-left: auto;
 }
 
@@ -293,12 +385,17 @@
 }
 
 @media (max-width: 379px) {
+  .tools {
+    gap: 2px;
+  }
+
   .references img {
     width: 56px;
     height: 56px;
   }
 
-  .tool .icon-down {
+  .tool .icon-down,
+  .listening-label {
     display: none;
   }
 
@@ -346,5 +443,11 @@
 
   [data-keyboard='open'] .composer-area {
     padding-block: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listening.is-live::before {
+    animation: none;
   }
 }

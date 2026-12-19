@@ -9,6 +9,8 @@ const SIZE_NOTES = {
   '4K': 'Most detail, for printing. Slower',
 }
 
+const sizeNote = (size, weight) => [SIZE_NOTES[size], weight !== 1 && `Counts as ${weight} images`].filter(Boolean).join('. ')
+
 const ratioName = (value) => (value === 'auto' ? 'Auto' : value)
 
 export function RatioPicker({ options, value, onChange }) {
@@ -26,7 +28,7 @@ export function RatioPicker({ options, value, onChange }) {
   )
 }
 
-export function SizePicker({ options, value, onChange }) {
+export function SizePicker({ options, weights, value, onChange }) {
   return (
     <Popover
       button={<>{value}<Icon name="down" /></>}
@@ -34,7 +36,7 @@ export function SizePicker({ options, value, onChange }) {
     >
       {options.map((option) => (
         <button key={option} type="button" aria-pressed={option === value} onClick={() => onChange(option)}>
-          <strong>{option}</strong>{SIZE_NOTES[option] && <span>{SIZE_NOTES[option]}</span>}
+          <strong>{option}</strong><span>{sizeNote(option, weights[option])}</span>
         </button>
       ))}
     </Popover>

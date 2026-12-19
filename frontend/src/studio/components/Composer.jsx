@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { canDictate, cancelDictation, finishDictation, leaveDictation, startDictation, useDictation } from '../actions/dictation'
 import { addPhotos, removeReference, setDraftText, startFresh } from '../actions/drafts'
 import { sendPrompt } from '../actions/generations'
 import { useIsTouch } from '../hooks'
@@ -7,6 +8,7 @@ import { EMPTY_DRAFT } from '../reducer'
 import { isLocalKey } from '../router'
 import { useStore } from '../store'
 import Icon from './Icon'
+import ListeningBar from './ListeningBar'
 import { RatioPicker, SizePicker } from './SettingPickers'
 
 const LOW_REMAINING = 5
@@ -21,12 +23,15 @@ function Labelled({ model, children }) {
   return <>{model} <span className="divider" aria-hidden="true">|</span> {children}</>
 }
 
-function Usage({ model, usage: { used_today: used, daily_limit: limit } }) {
+function Usage({ model, size, weight, left, usage: { used_today: used, daily_limit: limit } }) {
   if (limit === null) return <p className="quiet">{model}</p>
-  if (used >= limit) {
-    return <p role="status">You’ve used all {limit} images for today. You can make more from {resetTime()}.</p>
+  if (left < 1) {
+    return <p role="status">You’ve reached today’s limit of {limit} images. You can make more from {resetTime()}.</p>
   }
-  if (limit - used <= LOW_REMAINING) return <p role="status"><Labelled model={model}>{limit - used} of {limit} images left today</Labelled></p>
+  if (left < weight) {
+    return <p role="status">A {size} image counts as {weight}, and you have {left} left today. Choose a smaller size.</p>
+  }
+  if (left <= LOW_REMAINING) return <p role="status"><Labelled model={model}>{left} of {limit} images left today</Labelled></p>
   return <p className="quiet"><Labelled model={model}>{used} of {limit} images today</Labelled></p>
 }
 
@@ -49,23 +54,32 @@ export default function Composer({ conversationKey, thread }) {
   const picker = useRef(null)
   const [adding, setAdding] = useState(false)
   const touch = useIsTouch()
+  const { phase, language } = useDictation(conversationKey)
+  const dictating = phase !== 'off'
+  const recording = phase === 'starting' || phase === 'listening'
 
   const { size, aspectRatio } = validSettings(chosen, config)
   const prompt = draft.text.trim()
   const tooLong = prompt.length > config.max_prompt_chars
-  const limitReached = usage.daily_limit !== null && usage.used_today >= usage.daily_limit
+  const weight = config.size_weights[size]
+  const left = usage.daily_limit === null ? Infinity : usage.daily_limit - usage.used_today
+  const limitReached = left < weight
   const unsettled = thread.pending || isLocalKey(conversationKey)
   const canSend = Boolean(prompt) && !tooLong && !limitReached && !unsettled && !adding
 
   useLayoutEffect(() => {
     const element = textarea.current
-    element.style.height = 'auto'
-    element.style.height = `${element.scrollHeight}px`
-  }, [draft.text])
+    const { style } = element.parentElement
+    style.height = 'auto'
+    style.height = `${element.scrollHeight}px`
+    if (dictating) element.scrollTop = element.scrollHeight
+  }, [draft.text, dictating])
 
   useEffect(() => {
     if (!touch) textarea.current.focus()
   }, [touch])
+
+  useEffect(() => () => leaveDictation(conversationKey), [conversationKey])
 
   const choose = (patch) => {
     const next = { size, aspectRatio, ...patch }
@@ -74,7 +88,15 @@ export default function Composer({ conversationKey, thread }) {
   }
 
   const send = () => {
-    if (canSend) sendPrompt(conversationKey, { prompt, refs: draft.refs, size, aspectRatio })
+    if (!canSend) return
+    cancelDictation()
+    sendPrompt(conversationKey, { prompt, refs: draft.refs, size, aspectRatio })
+  }
+
+  const toggleDictation = () => {
+    if (recording) finishDictation()
+    else startDictation(conversationKey)
+    if (!touch) textarea.current.focus()
   }
 
   const onPhotos = async ({ target }) => {
@@ -123,27 +145,44 @@ export default function Composer({ conversationKey, thread }) {
             </ul>
           )}
           <label className="visually-hidden" htmlFor="prompt">Prompt</label>
-          <textarea
-            id="prompt"
-            ref={textarea}
-            rows={1}
-            dir="auto"
-            value={draft.text}
-            placeholder={thread.latest ? 'What should change?' : 'Describe the image'}
-            enterKeyHint={touch ? 'enter' : 'send'}
-            onChange={(event) => setDraftText(conversationKey, event.target.value)}
-            onKeyDown={onKeyDown}
-          />
+          <div className="writing">
+            <textarea
+              id="prompt"
+              ref={textarea}
+              rows={1}
+              dir="auto"
+              value={draft.text}
+              placeholder={thread.latest ? 'What should change?' : 'Describe the image'}
+              enterKeyHint={touch ? 'enter' : 'send'}
+              onChange={(event) => {
+                cancelDictation()
+                setDraftText(conversationKey, event.target.value)
+              }}
+              onKeyDown={onKeyDown}
+            />
+            {canDictate && (
+              <button
+                type="button" className="tool mic" aria-label="Dictate" aria-pressed={recording}
+                title={recording ? 'Stop dictating' : 'Dictate'} onClick={toggleDictation}
+              >
+                <Icon name={recording ? 'stop' : 'mic'} />
+              </button>
+            )}
+          </div>
           <div className="tools">
-            <input ref={picker} type="file" accept="image/*" multiple hidden onChange={onPhotos} />
-            <button
-              type="button" className="tool" aria-label="Add a photo" title="Add a photo"
-              disabled={adding || draft.refs.length >= config.max_references} onClick={() => picker.current.click()}
-            >
-              <Icon name="photo" />
-            </button>
-            <RatioPicker options={config.aspect_ratios} value={aspectRatio} onChange={(value) => choose({ aspectRatio: value })} />
-            <SizePicker options={config.sizes} value={size} onChange={(value) => choose({ size: value })} />
+            {dictating ? <ListeningBar conversationKey={conversationKey} phase={phase} language={language} /> : (
+              <>
+                <input ref={picker} type="file" accept="image/*" multiple hidden onChange={onPhotos} />
+                <button
+                  type="button" className="tool" aria-label="Add a photo" title="Add a photo"
+                  disabled={adding || draft.refs.length >= config.max_references} onClick={() => picker.current.click()}
+                >
+                  <Icon name="photo" />
+                </button>
+                <RatioPicker options={config.aspect_ratios} value={aspectRatio} onChange={(value) => choose({ aspectRatio: value })} />
+                <SizePicker options={config.sizes} weights={config.size_weights} value={size} onChange={(value) => choose({ size: value })} />
+              </>
+            )}
             <button type="submit" className="button button-primary send" disabled={!canSend}>
               {thread.latest ? 'Edit image' : 'Create'}
             </button>
@@ -154,7 +193,7 @@ export default function Composer({ conversationKey, thread }) {
           {!notice && thread.pending && (
             <p className="quiet composer-hint">You can write the next prompt while this one finishes.</p>
           )}
-          <Usage model={config.model_label} usage={usage} />
+          <Usage model={config.model_label} size={size} weight={weight} left={left} usage={usage} />
         </div>
       </div>
     </div>

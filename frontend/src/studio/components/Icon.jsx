@@ -7,6 +7,8 @@ const PATHS = {
   retry: 'M16 8a6.5 6.5 0 1 0 .5 3M16 3v5h-5',
   reference: 'M3 3h9v9H3zM17 8v9H8M17 17l-4-4',
   photo: 'M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4M13.5 7.5h.01',
+  mic: 'M10 2.5A2.5 2.5 0 0 1 12.5 5v4.5a2.5 2.5 0 0 1-5 0V5A2.5 2.5 0 0 1 10 2.5zM5 9.5a5 5 0 0 0 10 0M10 14.5v3',
+  stop: 'M6 6h8v8H6z',
   left: 'M12 4l-6 6 6 6',
   right: 'M8 4l6 6-6 6',
   down: 'M6 8l4 4 4-4',

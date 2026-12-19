@@ -7,11 +7,12 @@ from decimal import Decimal
 
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, close_old_connections, transaction
-from django.db.models import Q
+from django.db.models import Case, FloatField, Q, Sum, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import gemini, images
-from .catalog import DEFAULT_MODEL, get_model
+from .catalog import DEFAULT_MODEL, SIZE_WEIGHTS, get_model
 from .errors import ApiError, GenerationError, not_found
 from .models import Conversation, Generation, ImageSettings, ReferenceImage, StudioProfile
 
@@ -60,9 +61,20 @@ def counted_today():
     return Q(created_at__gte=today_start()) & ~unbilled
 
 
+def used_today():
+    """An aggregate over generations: what today's use of the daily limit adds up to."""
+    cases = [When(size=size, then=Value(weight)) for size, weight in SIZE_WEIGHTS.items()]
+    weight = Case(*cases, default=Value(1), output_field=FloatField())
+    return Coalesce(Sum(weight, filter=counted_today()), 0.0)
+
+
+def _used_today(user):
+    return Generation.objects.filter(user=user).aggregate(used=used_today())["used"]
+
+
 def get_usage(user):
     return {
-        "used_today": Generation.objects.filter(counted_today(), user=user).count(),
+        "used_today": _used_today(user),
         "daily_limit": get_profile(user).daily_limit,
     }
 
@@ -138,7 +150,7 @@ def start_generation(
                     raise not_found()
 
             expire_stale(user)
-            _check_limits(user, profile, conversation)
+            _check_limits(user, profile, conversation, size)
 
             now = timezone.now()
             if conversation:
@@ -173,16 +185,24 @@ def start_generation(
         raise not_found() from None
 
 
-def _check_limits(user, profile, conversation):
+def _check_limits(user, profile, conversation, size):
     pending = Generation.objects.filter(user=user, status=Generation.Status.PENDING)
     if conversation and pending.filter(conversation=conversation).exists():
         raise ApiError("busy", "This conversation is still making an image. Wait for it to finish.")
     if pending.count() >= MAX_PENDING:
         raise ApiError("busy", f"You already have {MAX_PENDING} images in progress. Wait for one to finish.")
     limit = profile.daily_limit
-    if limit is not None and Generation.objects.filter(counted_today(), user=user).count() >= limit:
+    if limit is None:
+        return
+    left = limit - _used_today(user)
+    if left < min(SIZE_WEIGHTS.values()):
         raise ApiError(
             "daily_limit", f"You've reached your limit of {limit} images for today. It resets at 00:00 UTC."
+        )
+    if left < SIZE_WEIGHTS[size]:
+        raise ApiError(
+            "daily_limit",
+            f"A {size} image counts as {SIZE_WEIGHTS[size]:g}, and you have {left:g} left today. Choose a smaller size.",
         )
 
 

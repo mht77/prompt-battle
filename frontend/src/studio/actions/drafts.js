@@ -4,13 +4,15 @@ import { heldPhotos, lostPhotos, preparePhoto } from '../photos'
 import { EMPTY_DRAFT, isDraftEmpty } from '../reducer'
 import { uuid } from '../uuid'
 
-const draftOf = (key) => getState().drafts[key] ?? EMPTY_DRAFT
+export const draftOf = (key) => getState().drafts[key] ?? EMPTY_DRAFT
 
 const setDraft = (key, patch) => dispatch({ type: 'draft/changed', key, patch })
 
 const addMissing = (refs, added) => [...refs, ...added.filter(({ id }) => !refs.some((ref) => ref.id === id))]
 
 export const setDraftText = (key, text) => setDraft(key, { text, notice: null })
+
+export const setDraftNotice = (key, notice) => setDraft(key, { notice })
 
 export async function addPhotos(key, files) {
   const prepared = await Promise.allSettled(files.map(preparePhoto))

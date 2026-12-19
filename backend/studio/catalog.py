@@ -4,6 +4,8 @@ from decimal import Decimal
 DEFAULT_MODEL = "gemini-nano-banana-3"
 SIZES = ["1K", "2K", "4K"]
 DEFAULT_SIZE = "1K"
+# How many images of the daily limit one image of each size uses.
+SIZE_WEIGHTS = {"1K": 1, "2K": 1.5, "4K": 2}
 
 ASPECT_RATIOS = [
     "auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4",

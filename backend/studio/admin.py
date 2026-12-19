@@ -2,17 +2,18 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
-from django.db.models import Count, DecimalField, IntegerField, OuterRef, Subquery, Sum
+from django.db.models import Count, DecimalField, FloatField, IntegerField, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
 from . import gemini, services
-from .catalog import KNOWN_MODELS, SIZES
+from .catalog import KNOWN_MODELS, SIZE_WEIGHTS, SIZES
 from .models import Generation, ImageSettings, StudioProfile
 
 DONE = Generation.Status.DONE
+WEIGHTS = ", ".join(f"{size} counts as {weight}" for size, weight in SIZE_WEIGHTS.items())
 
 
 class ModelIdInput(forms.TextInput):
@@ -90,6 +91,7 @@ class StudioProfileInline(admin.StackedInline):
     model = StudioProfile
     can_delete = False
     verbose_name_plural = "Studio"
+    fieldsets = [(None, {"fields": ["daily_limit"], "description": f"Towards the daily limit, {WEIGHTS}."})]
 
 
 def _per_user(aggregate, output_field, **filters):
@@ -112,12 +114,11 @@ class StudioUserAdmin(UserAdmin):
 
     def get_queryset(self, request):
         count = IntegerField()
-        counted_today = Count("pk", filter=services.counted_today())
         return (
             super()
             .get_queryset(request)
             .annotate(
-                _today=Coalesce(_per_user(counted_today, count), 0),
+                _today=Coalesce(_per_user(services.used_today(), FloatField()), 0.0),
                 _total=Coalesce(_per_user(Count("pk"), count, status=DONE), 0),
                 _unknown=Coalesce(
                     _per_user(Count("pk"), count, status=DONE, estimated_cost=None), 0
@@ -137,9 +138,9 @@ class StudioUserAdmin(UserAdmin):
             "Waiting for approval",
         )
 
-    @admin.display(description="Images today", ordering="_today")
+    @admin.display(description=f"Images today ({WEIGHTS})", ordering="_today")
     def images_today(self, user):
-        return user._today
+        return f"{user._today:g}"
 
     @admin.display(description="Images total", ordering="_total")
     def images_total(self, user):

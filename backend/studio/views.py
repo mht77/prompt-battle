@@ -20,7 +20,7 @@ from django.views.defaults import server_error as default_server_error
 from google.api_core.exceptions import NotFound
 
 from . import images, services
-from .catalog import DEFAULT_SIZE, SIZES, get_model
+from .catalog import DEFAULT_SIZE, SIZE_WEIGHTS, SIZES, get_model
 from .errors import ApiError, error_response, invalid, not_found
 from .middleware import URLCONF, is_studio
 from .models import Conversation, Generation, ImageSettings, ReferenceImage
@@ -108,6 +108,7 @@ def _me(request):
             "model_label": model.label,
             "sizes": SIZES,
             "default_size": DEFAULT_SIZE,
+            "size_weights": SIZE_WEIGHTS,
             "aspect_ratios": model.aspect_ratios,
             "max_references": MAX_REFERENCES,
             "max_prompt_chars": MAX_PROMPT_CHARS,

@@ -94,9 +94,11 @@ read -s "DB_PASSWORD?Database password: " && export DB_PASSWORD && DB_HOST=127.0
 
 An invite-only image chat app on the same service, using Nano Banana 3 (`gemini-nano-banana-3`). Requests for a host in `STUDIO_HOSTS` go to the `backend/studio` app and the `frontend/studio.html` page; every other host gets the game.
 
-**Approving people:** new sign-ups are inactive. In `/admin/` → Users, filter by approval, select them and run *Approve selected users*. The same page shows each person's image count and estimated spend, and lets you change their daily limit (empty means no limit).
+**Approving people:** new sign-ups are inactive. In `/admin/` → Users, filter by approval, select them and run *Approve selected users*. The same page shows each person's image count and estimated spend, and lets you change their daily limit (empty means no limit). Towards the limit a 1K image counts as 1, 2K as 1.5 and 4K as 2; the numbers are in `backend/studio/catalog.py`.
 
 **Photos:** people can add photos to a prompt. The browser shrinks them to JPEG, the server passes them to Gemini with `store=false`, and they are never saved; only how many there were is recorded. The next edit continues from the last generated image.
+
+**Dictation:** the microphone button uses the browser’s own speech recognition, so it costs nothing and no audio reaches our server. Chrome sends the audio to Google and Safari may send it to Apple. The button is hidden in browsers without it and in iPhone and iPad home screen apps.
 
 **Local:** run the backend on port 8000, then open `http://localhost:5173/static/studio.html` (Vite) or, after a frontend build copied into `backend/static`, `http://studio.localhost:8000`. Without `GEMINI_API_KEY` it returns mock images.
 
