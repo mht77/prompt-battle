@@ -20,6 +20,12 @@ export default function Dialog({ className, label, onClose, children, ...rest })
         event.preventDefault()
         onClose()
       }}
+      // Android's back button can close a dialog without asking first.
+      onClose={({ target, currentTarget: dialog }) => {
+        if (target !== dialog || dialog.open || !dialog.isConnected) return
+        dialog.showModal()
+        onClose()
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}

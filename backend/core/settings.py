@@ -143,7 +143,7 @@ else:
     }
 
 # Room for a full set of Studio photos, so that they are never spooled to disk.
-FILE_UPLOAD_MAX_MEMORY_SIZE = 24 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 29 * 1024 * 1024
 
 STUDIO_DEFAULT_DAILY_LIMIT = int(os.environ.get("STUDIO_DEFAULT_DAILY_LIMIT") or 50)
 

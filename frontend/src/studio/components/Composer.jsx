@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { canDictate, cancelDictation, finishDictation, leaveDictation, startDictation, useDictation } from '../actions/dictation'
 import { addPhotos, removeReference, setDraftText, startFresh } from '../actions/drafts'
 import { sendPrompt } from '../actions/generations'
+import { removeMarkup } from '../actions/markup'
 import { useIsTouch } from '../hooks'
+import { composePrompt } from '../markup'
 import { loadSettings, saveSettings, validSettings } from '../preferences'
 import { EMPTY_DRAFT } from '../reducer'
 import { isLocalKey } from '../router'
@@ -45,7 +47,22 @@ function EditingNote({ image, onStartFresh }) {
   )
 }
 
-export default function Composer({ conversationKey, thread }) {
+function MarkupNote({ markup: { url, comments }, onEdit, onRemove }) {
+  const count = comments.length
+  const pins = count > 0 && ` and ${count === 1 ? 'comment' : `${count} comments`}`
+  return (
+    <div className="editing has-markup">
+      <img src={url} alt="" />
+      <p>Your next prompt edits this image, using your marks{pins}.</p>
+      <div className="editing-actions">
+        <button type="button" className="text-button" onClick={onEdit}>Edit marks</button>
+        <button type="button" className="text-button" onClick={onRemove}>Remove marks</button>
+      </div>
+    </div>
+  )
+}
+
+export default function Composer({ conversationKey, thread, onMarkUp }) {
   const config = useStore((state) => state.session.config)
   const usage = useStore((state) => state.usage)
   const draft = useStore((state) => state.drafts[conversationKey]) ?? EMPTY_DRAFT
@@ -59,7 +76,8 @@ export default function Composer({ conversationKey, thread }) {
   const recording = phase === 'starting' || phase === 'listening'
 
   const { size, aspectRatio } = validSettings(chosen, config)
-  const prompt = draft.text.trim()
+  const { markup } = draft
+  const prompt = composePrompt(draft.text, markup)
   const tooLong = prompt.length > config.max_prompt_chars
   const weight = config.size_weights[size]
   const left = usage.daily_limit === null ? Infinity : usage.daily_limit - usage.used_today
@@ -90,7 +108,7 @@ export default function Composer({ conversationKey, thread }) {
   const send = () => {
     if (!canSend) return
     cancelDictation()
-    sendPrompt(conversationKey, { prompt, refs: draft.refs, size, aspectRatio })
+    sendPrompt(conversationKey, { prompt, typed: draft.text.trim(), refs: draft.refs, markup, size, aspectRatio })
   }
 
   const toggleDictation = () => {
@@ -117,7 +135,7 @@ export default function Composer({ conversationKey, thread }) {
   }
 
   const notice = tooLong
-    ? `Prompts can be up to ${config.max_prompt_chars} characters. This one is ${prompt.length}.`
+    ? `Prompts can be up to ${config.max_prompt_chars.toLocaleString('en')} characters. This one is ${prompt.length.toLocaleString('en')}.`
     : !limitReached && draft.notice
 
   return (
@@ -131,7 +149,13 @@ export default function Composer({ conversationKey, thread }) {
             send()
           }}
         >
-          {thread.latest && <EditingNote image={thread.latest} onStartFresh={() => startFresh(conversationKey)} />}
+          {markup && (
+            <MarkupNote
+              markup={markup} onRemove={() => removeMarkup(conversationKey)}
+              onEdit={() => onMarkUp({ id: markup.image.id, key: conversationKey })}
+            />
+          )}
+          {!markup && thread.latest && <EditingNote image={thread.latest} onStartFresh={() => startFresh(conversationKey)} />}
           {draft.refs.length > 0 && (
             <ul className="references">
               {draft.refs.map((ref, index) => (
@@ -190,6 +214,7 @@ export default function Composer({ conversationKey, thread }) {
         </form>
         <div className="composer-notes">
           {notice && <p className="form-error" role="alert">{notice}</p>}
+          {!notice && markup && !prompt && <p role="status">Say what should change, or add a comment to your marks.</p>}
           {!notice && thread.pending && (
             <p className="quiet composer-hint">You can write the next prompt while this one finishes.</p>
           )}

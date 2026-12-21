@@ -1,0 +1,319 @@
+.markup {
+  inset: var(--app-top, 0) 0 auto;
+  container: markup / size;
+  grid-template: 'bar' auto 'stage' minmax(0, 1fr) 'comments' auto 'tools' auto / minmax(0, 1fr);
+  height: var(--app-height, 100dvh);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.markup::backdrop {
+  background: var(--ground);
+}
+
+.markup-bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
+}
+
+.markup-bar h2 {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+/* The margin keeps strokes away from the edge, where Safari swipes back. */
+.markup-stage {
+  grid-area: stage;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  margin: 8px max(20px, env(safe-area-inset-right)) 8px max(20px, env(safe-area-inset-left));
+  container: picture / size;
+}
+
+.markup-stage,
+.markup-stage * {
+  touch-action: none;
+}
+
+.markup-stage.is-draw {
+  cursor: crosshair;
+}
+
+.markup-stage.is-comment {
+  cursor: copy;
+}
+
+.markup-picture {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
+
+.markup-picture > img,
+.markup-picture > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.markup-picture > img {
+  border-radius: var(--radius-picture);
+  overflow: hidden;
+}
+
+.markup-picture > svg {
+  overflow: hidden;
+}
+
+.markup-picture path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  cursor: grab;
+}
+
+.is-comment .pin::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
+
+.pin span,
+.pin-number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--edge);
+  font-size: 0.8125rem;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pin.is-fixed {
+  cursor: pointer;
+}
+
+.pin.is-open {
+  z-index: 1;
+}
+
+.pin.is-open span {
+  outline: 3px solid var(--live);
+}
+
+.markup-comments {
+  grid-area: comments;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-content: start;
+  min-height: 0;
+  max-height: 30cqh;
+  padding: 4px max(12px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.markup-comments ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.markup-comments li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pin-number {
+  flex: none;
+}
+
+.markup-comments input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 1rem;
+  background: var(--field);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.markup-comments input:focus {
+  outline: 2px solid var(--live);
+  outline-offset: -1px;
+  border-color: var(--live);
+}
+
+.markup-comments input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* As tall as the button in it, so the picture keeps its size when that appears. */
+.markup-next {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+}
+
+.describe {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px dashed var(--control);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .describe:hover {
+    border-color: var(--text);
+    color: var(--text);
+  }
+}
+
+.markup-comments .text-button {
+  justify-self: start;
+  margin: 0;
+}
+
+.markup-tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+
+.markup-tools .tool[aria-pressed='true'] {
+  background: var(--live-wash);
+  color: var(--live);
+}
+
+.swatches {
+  display: flex;
+  margin-inline: auto;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  border-radius: var(--radius-control);
+}
+
+.swatch::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fill);
+}
+
+.swatch[aria-pressed='true']::before {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* Only for keyboards and screen readers; anyone else taps the picture. */
+.markup-comments .text-button:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (min-width: 860px), (min-width: 640px) and (max-height: 500px) {
+  .markup {
+    grid-template: 'bar bar' auto 'stage tools' auto 'stage comments' minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 26vw);
+  }
+
+  .markup-bar {
+    padding-left: max(12px, env(safe-area-inset-left));
+  }
+
+  .markup-stage {
+    margin-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  .markup-comments {
+    max-height: none;
+    padding-left: 8px;
+  }
+
+  .markup-tools {
+    flex-wrap: wrap;
+    padding: 8px max(8px, env(safe-area-inset-right)) 8px 4px;
+  }
+
+  .markup-tools .tool {
+    flex: 1 1 40%;
+    justify-content: center;
+  }
+
+  .swatches {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 379px) {
+  .markup-tools {
+    gap: 0;
+  }
+
+  .markup-tools .tool .icon {
+    display: none;
+  }
+
+  .swatch {
+    width: 32px;
+  }
+}
+
+/* While someone types, the picture gets the room instead of the other comments and the tools. */
+@media (max-width: 859px) {
+  [data-keyboard='open'] .markup:has(li.is-open) .markup-tools,
+  [data-keyboard='open'] .markup:has(li.is-open) .markup-next,
+  [data-keyboard='open'] .markup:has(li.is-open) li:not(.is-open) {
+    display: none;
+  }
+}
+
+@container markup (max-height: 260px) {
+  .markup-bar {
+    display: none;
+  }
+}

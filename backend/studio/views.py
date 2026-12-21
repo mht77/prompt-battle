@@ -29,8 +29,10 @@ User = get_user_model()
 
 AUTH_BACKEND = "django.contrib.auth.backends.ModelBackend"
 MAX_REFERENCES = 4
-MAX_PROMPT_CHARS = 4000
+# Two tokens a character still fits the smallest model limit (65,536), with room for images.
+MAX_PROMPT_CHARS = 20_000
 MAX_TITLE_CHARS = 200
+MAX_COMMENTS = 20
 STREAM_CHUNK = 256 * 1024
 
 
@@ -69,7 +71,7 @@ def _json(request):
 
 
 def _json_and_photos(request):
-    """Reads plain JSON, or a form with the JSON in `data` next to the files in `photos`."""
+    """Reads plain JSON, or a form with the JSON in `data` next to the files in `photos` and `markup`."""
     if request.content_type != "multipart/form-data":
         return _json(request), []
     return _parse(request.POST.get("data", "")), request.FILES.getlist("photos")
@@ -110,6 +112,7 @@ def _me(request):
             "default_size": DEFAULT_SIZE,
             "size_weights": SIZE_WEIGHTS,
             "aspect_ratios": model.aspect_ratios,
+            "max_comments": MAX_COMMENTS,
             "max_references": MAX_REFERENCES,
             "max_prompt_chars": MAX_PROMPT_CHARS,
         },
@@ -240,11 +243,13 @@ def _create_generation(request):
     if existing := services.check_id(request.user, generation_id):
         return _generation_response(request.user, existing.pk)
 
-    prompt = _text(data.get("prompt")).strip()
+    text = _text(data.get("prompt")).strip()
+    comments = _read_comments(data.get("comments") or [])
+    prompt = services.compose_prompt(text, [comment["text"] for comment in comments])
     if not prompt:
         raise invalid("prompt", "Describe the image you want.")
     if len(prompt) > MAX_PROMPT_CHARS:
-        raise invalid("prompt", f"Keep the prompt under {MAX_PROMPT_CHARS} characters.")
+        raise invalid("prompt", f"Keep the prompt under {MAX_PROMPT_CHARS:,} characters.")
     size = data.get("size") or DEFAULT_SIZE
     if size not in SIZES:
         raise invalid("size", "Pick one of the listed sizes.")
@@ -253,6 +258,7 @@ def _create_generation(request):
     conversation_id = data.get("conversation_id")
     conversation_id = _uuid(conversation_id, "conversation_id") if conversation_id else None
     sources = _find_sources(request.user, data.get("references") or [], MAX_REFERENCES - len(files))
+    markup = _read_markup(request, data, conversation_id, text, comments)
     photos = _read_photos(files)
 
     generation, created = services.start_generation(
@@ -265,9 +271,10 @@ def _create_generation(request):
         conversation_id=conversation_id,
         sources=sources,
         photo_count=len(photos),
+        markup=markup,
     )
     if created:
-        services.run_generation(generation, sources, photos)
+        services.run_generation(generation, sources, photos, markup)
     return _generation_response(request.user, generation.pk)
 
 
@@ -311,6 +318,52 @@ def _read_photos(files):
     if None in photos:
         raise invalid("photos", "Only photos can be added. Remove this one and pick another.")
     return photos
+
+
+def _read_comments(comments):
+    """The comments on a marked image. Each is a pin with `x` and `y` or a drawing with a `box`, in percent."""
+    if not isinstance(comments, list):
+        raise invalid("comments", "Your comments couldn't be read. Add them again.")
+    if len(comments) > MAX_COMMENTS:
+        raise invalid("comments", f"Add at most {MAX_COMMENTS} comments.")
+    return [_read_comment(comment if isinstance(comment, dict) else {}) for comment in comments]
+
+
+def _read_comment(comment):
+    text = " ".join(_text(comment.get("text")).split())
+    if "box" in comment:
+        box = comment["box"] if isinstance(comment["box"], list) else []
+        fits = len(box) == 4 and all(map(_is_percent, box)) and box[0] <= box[2] and box[1] <= box[3]
+        found = {"box": box}
+    else:
+        place = [comment.get("x"), comment.get("y")]
+        fits = all(map(_is_percent, place))
+        found = {"x": place[0], "y": place[1]}
+    if not text or not fits:
+        raise invalid("comments", "Your comments couldn't be read. Add them again.")
+    return {"text": text, **found}
+
+
+def _is_percent(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 100
+
+
+def _read_markup(request, data, conversation_id, text, comments):
+    marked_id = data.get("marked_generation_id")
+    file = request.FILES.get("markup")
+    if not marked_id and not file and not comments:
+        return None
+    if not marked_id or not file:
+        raise invalid("markup", "Your marks didn't arrive. Add them again.")
+    found = services.find_sources(request.user, [_uuid(marked_id, "marked_generation_id")])
+    if not found or found[0].conversation_id != conversation_id:
+        raise invalid(
+            "marked_generation_id", "The image you marked isn't available any more. Remove the marks and try again."
+        )
+    image = images.read_photo(file)
+    if not image:
+        raise invalid("markup", "Your marks couldn't be read. Remove them and mark up the image again.")
+    return services.Markup(found[0], image, text, comments)
 
 
 def _find_sources(user, ids, limit):
@@ -452,6 +505,7 @@ def _generation_json(generation):
                 "id": str(reference.pk),
                 "source_id": str(reference.source_id) if reference.source_id else None,
                 "url": _url("reference", reference.pk),
+                "is_markup": reference.is_markup,
             }
             for reference in generation.references.all()
         ],

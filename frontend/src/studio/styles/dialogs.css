@@ -97,6 +97,7 @@ dialog::backdrop {
 
 .viewer-prompt {
   max-width: 56ch;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -138,6 +139,12 @@ dialog::backdrop {
 
   .viewer .image-actions {
     margin: 0 -6px;
+  }
+}
+
+@media (min-width: 560px) and (max-width: 859px) {
+  .viewer .image-actions {
+    flex-wrap: wrap;
   }
 }
 

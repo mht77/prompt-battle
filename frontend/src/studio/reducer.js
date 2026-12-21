@@ -18,9 +18,9 @@ export const initialState = {
   ...emptyData,
 }
 
-export const EMPTY_DRAFT = { text: '', refs: [], notice: null }
+export const EMPTY_DRAFT = { text: '', refs: [], markup: null, notice: null }
 
-export const isDraftEmpty = (draft) => !draft || (!draft.text.trim() && draft.refs.length === 0)
+export const isDraftEmpty = (draft) => !draft || (!draft.text.trim() && draft.refs.length === 0 && !draft.markup)
 
 const without = (record, key) => {
   const copy = { ...record }
@@ -53,6 +53,8 @@ function mergeGeneration(known, incoming, key) {
     references: known && incoming.status === 'pending' ? known.references : incoming.references,
     // Photos live only here, in this tab; the server never keeps them.
     sources: known?.sources,
+    typed: known?.typed,
+    markup: known?.markup,
     startedAt: known?.startedAt ?? Date.parse(incoming.created_at),
     fresh: known?.status === 'pending' ? incoming.status === 'done' : Boolean(known?.fresh),
   }
@@ -108,7 +110,7 @@ function rejected(state, { id, message }) {
     return unsent(state, id, message)
   }
   const next = removeGeneration(state, id)
-  const draft = { text: generation.prompt, refs: generation.sources, notice: message }
+  const draft = { text: generation.typed, refs: generation.sources, markup: generation.markup, notice: message }
   return { ...next, drafts: { ...next.drafts, [target]: draft } }
 }
 
@@ -234,7 +236,11 @@ export function reducer(state, action) {
     case 'draft/moved': {
       const draft = state.drafts[action.from]
       if (!draft) return state
-      return { ...state, drafts: { ...without(state.drafts, action.from), [action.to]: draft } }
+      // Marks belong to an image in the chat they were made in.
+      const { markup } = draft
+      const drafts = { ...without(state.drafts, action.from), [action.to]: { ...draft, markup: null } }
+      if (markup) drafts[action.from] = { ...EMPTY_DRAFT, markup }
+      return { ...state, drafts }
     }
 
     case 'usage/updated':

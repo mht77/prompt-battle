@@ -2,6 +2,7 @@ import logging
 import threading
 import uuid
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 
@@ -23,10 +24,32 @@ PENDING_EXPIRY = timedelta(minutes=12)
 QUEUE_CHECK_SECONDS = 20
 TITLE_LENGTH = 60
 REFERENCE_MIME_TYPE = "image/jpeg"
+MARKUP_NOTE = (
+    "Edit {clean}. Attached picture {marked} of {total} is a copy of that same image with the user's marks drawn on it. "
+    "Use this marked copy only as a guide: its pins and drawings show where each change goes. "
+    "Each numbered comment below belongs to the pin or drawing with the same number, and also says where that is, "
+    "in percent of the image's width and height. "
+    "Change only what the request asks for and keep everything else in the image exactly the same. "
+    "The result must not show any of the drawn lines, numbers or pins.\n\n"
+    "Request:\n"
+)
 
 # Bounds memory: the responses of everything in flight are held in RAM.
 _large_slots = threading.BoundedSemaphore(2)
 _small_slots = threading.BoundedSemaphore(2)
+
+
+@dataclass
+class Markup:
+    """What the user marked on `generation`: a JPEG copy with the marks, the typed text, and the comments.
+
+    A comment is {"text", "x", "y"} for a pin or {"text", "box": [left, top, right, bottom]} for a drawing, in percent.
+    """
+
+    generation: Generation
+    image: bytes
+    text: str
+    comments: list
 
 
 class Abandoned(Exception):
@@ -129,9 +152,10 @@ def start_generation(
     conversation_id=None,
     sources=(),
     photo_count=0,
+    markup=None,
     retry_of=None,
 ):
-    """Returns (generation, created). Pass the same `sources` on to run_generation."""
+    """Returns (generation, created). Pass the same `sources` and `markup` on to run_generation."""
     get_profile(user)
     try:
         with transaction.atomic():
@@ -158,7 +182,7 @@ def start_generation(
                 conversation.save(update_fields=["updated_at"])
             else:
                 conversation = Conversation.objects.create(user=user, title=make_title(prompt))
-            parent = retry_of.parent if retry_of else latest_image(conversation)
+            parent = retry_of.parent if retry_of else markup.generation if markup else latest_image(conversation)
             generation = Generation.objects.create(
                 id=generation_id,
                 conversation=conversation,
@@ -172,12 +196,17 @@ def start_generation(
             )
             # Named before they are copied, so if that fails a retry fails too instead of leaving them out.
             if retry_of:
-                copies = [(r.source_id, r.image.name) for r in retry_of.references.all()]
+                copies = [(r.source_id, r.image.name, r.markup) for r in retry_of.references.all()]
             else:
-                copies = [(source.pk, f"studio/references/{_random_name('jpg')}") for source in sources]
+                originals = [(source, None) for source in sources]
+                if markup:
+                    originals.insert(0, (markup.generation, {"text": markup.text, "comments": markup.comments}))
+                copies = [
+                    (original.pk, f"studio/references/{_random_name('jpg')}", details) for original, details in originals
+                ]
             ReferenceImage.objects.bulk_create(
-                ReferenceImage(generation=generation, source_id=source_id, image=name, order=order)
-                for order, (source_id, name) in enumerate(copies)
+                ReferenceImage(generation=generation, source_id=source_id, image=name, order=order, markup=details)
+                for order, (source_id, name, details) in enumerate(copies)
             )
             return generation, True
     except IntegrityError:
@@ -220,7 +249,7 @@ def latest_image(conversation):
     )
 
 
-def run_generation(generation, sources=(), photos=()):
+def run_generation(generation, sources=(), photos=(), markup=None):
     """Makes the image. Blocks until the row is finished, and always leaves it non-pending.
 
     `photos` are JPEG bytes that go to Gemini and nowhere else.
@@ -229,8 +258,11 @@ def run_generation(generation, sources=(), photos=()):
     references = []
     try:
         references = list(generation.references.all())
+        if markup:
+            [reference] = [r for r in references if r.is_markup]
+            reference.image.storage.save(reference.image.name, ContentFile(markup.image))
         if sources:
-            _copy_sources(sources, references)
+            _copy_sources(sources, [r for r in references if not r.is_markup])
         gemini.check_configured()
         with _slot(generation):
             result = _call_gemini(generation, references, photos)
@@ -286,13 +318,13 @@ def _call_gemini(generation, references, photos):
     _keep_alive(generation)
     model = generation.model_name
     parent = generation.parent
+    marked = next(((n, reference.markup) for n, reference in enumerate(references, 1) if reference.is_markup), None)
     references = [reference.image for reference in references]
     previous_id = None
     if parent and parent.model_name == model and not photos and not parent.photo_count:
         previous_id = parent.interaction_id
     request = {
         "model": model,
-        "prompt": generation.prompt,
         "size": generation.size,
         "aspect_ratio": generation.aspect_ratio,
         "store": not photos,
@@ -302,13 +334,45 @@ def _call_gemini(generation, references, photos):
     if previous_id:
         try:
             return gemini.generate(
-                **request, images=_read_images(references), previous_interaction_id=previous_id
+                **request,
+                prompt=_prompt(generation, marked, len(references)),
+                images=_read_images(references),
+                previous_interaction_id=previous_id,
             )
         except gemini.PreviousInteractionRejected:
             logger.warning("Interaction of generation %s is gone; sending its image instead", parent.pk)
             _keep_alive(generation)
             close_old_connections()
-    return gemini.generate(**request, images=_read_images(references, parent, photos))
+    return gemini.generate(
+        **request,
+        prompt=_prompt(generation, marked, len(references) + len(photos), parent),
+        images=_read_images(references, parent, photos),
+    )
+
+
+def _prompt(generation, marked, total, parent=None):
+    """What Gemini is told. `marked` is the place and markup of the marked reference, and `parent` is sent first."""
+    if not marked:
+        return generation.prompt
+    place, markup = marked
+    if parent:
+        note = MARKUP_NOTE.format(clean="attached picture 1", marked=place + 1, total=total + 1)
+    else:
+        note = MARKUP_NOTE.format(clean="the last image you made", marked=place, total=total)
+    return note + compose_prompt(markup["text"], [f"{_place(c)}: {c['text']}" for c in markup["comments"]])
+
+
+def compose_prompt(text, comments):
+    """The typed text, then the numbered comments."""
+    numbered = "\n".join(f"{n}. {comment}" for n, comment in enumerate(comments, 1))
+    return "\n\n".join(filter(None, [text, numbered]))
+
+
+def _place(comment):
+    if "box" not in comment:
+        return f"At {comment['x']:.0f}% from the left, {comment['y']:.0f}% from the top"
+    left, top, right, bottom = (f"{side:.0f}%" for side in comment["box"])
+    return f"In the drawn area from {left} to {right} across and {top} to {bottom} down"
 
 
 def _read_images(references, parent=None, photos=()):

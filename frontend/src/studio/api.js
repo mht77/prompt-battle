@@ -67,14 +67,15 @@ export const getConversation = (id) => request('GET', `/api/conversations/${id}`
 export const renameConversation = (id, title) => request('PATCH', `/api/conversations/${id}`, { title })
 export const deleteConversation = (id) => request('DELETE', `/api/conversations/${id}`)
 
-function withPhotos(data, photos) {
-  if (photos.length === 0) return data
+function withPhotos(data, photos, markup) {
+  if (photos.length === 0 && !markup) return data
   const form = new FormData()
   form.append('data', JSON.stringify(data))
   for (const photo of photos) form.append('photos', photo, 'photo.jpg')
+  if (markup) form.append('markup', markup, 'markup.jpg')
   return form
 }
 
 export const getGeneration = (id) => request('GET', `/api/generations/${id}`)
 export const retryGeneration = (sourceId, id, photos) => request('POST', `/api/generations/${sourceId}/retry`, withPhotos({ id }, photos))
-export const createGeneration = (details, photos) => request('POST', '/api/generations', withPhotos(details, photos))
+export const createGeneration = (details, photos, markup) => request('POST', '/api/generations', withPhotos(details, photos, markup))

@@ -13,7 +13,7 @@ export function dispatch(action) {
   listeners.forEach((listener) => listener())
 }
 
-function subscribe(listener) {
+export function subscribe(listener) {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }

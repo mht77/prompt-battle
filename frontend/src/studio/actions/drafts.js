@@ -3,10 +3,11 @@ import { dispatch, getState } from '../store'
 import { heldPhotos, lostPhotos, preparePhoto } from '../photos'
 import { EMPTY_DRAFT, isDraftEmpty } from '../reducer'
 import { uuid } from '../uuid'
+import { showToast } from './feedback'
 
 export const draftOf = (key) => getState().drafts[key] ?? EMPTY_DRAFT
 
-const setDraft = (key, patch) => dispatch({ type: 'draft/changed', key, patch })
+export const setDraft = (key, patch) => dispatch({ type: 'draft/changed', key, patch })
 
 const addMissing = (refs, added) => [...refs, ...added.filter(({ id }) => !refs.some((ref) => ref.id === id))]
 
@@ -49,21 +50,32 @@ export function reuseAsReference({ id, preview_url: url }) {
 }
 
 export function editPrompt(generation) {
-  const { id, prompt, status, sources } = generation
+  const { id, prompt, status, sources, typed: ownText, markup } = generation
   const unsent = status === 'unsent'
   const key = unsent && isLocalKey(generation.key) ? NEW : generation.key
   const draft = draftOf(key)
+  if (markup && draft.markup && draft.markup !== markup) {
+    showToast('You have other marks waiting. Send or remove those first.')
+    return
+  }
+  const text = markup ? ownText : prompt
   const typed = draft.text.trim()
-  const available = sources ?? generation.references.filter((ref) => ref.source_id).map((ref) => ({ id: ref.source_id, url: ref.url }))
+  const references = generation.references.filter((ref) => !ref.is_markup)
+  const available = sources ?? references.filter((ref) => ref.source_id).map((ref) => ({ id: ref.source_id, url: ref.url }))
   const photosLost = lostPhotos(generation) > 0
-  const missing = available.length - heldPhotos(generation).length < generation.references.length
+  const missing = available.length - heldPhotos(generation).length < references.length
+  const marksLost = !markup && references.length < generation.references.length
   let notice = null
-  if (photosLost) notice = 'Photos aren’t kept. Add yours again before you send this.'
+  if (photosLost && marksLost) notice = 'Photos and editable marks aren’t kept. Add yours again before you send this.'
+  else if (photosLost) notice = 'Photos aren’t kept. Add yours again before you send this.'
+  else if (marksLost && missing) notice = 'Your marks and some reference images couldn’t be added back. “Try again” still uses them.'
+  else if (marksLost) notice = 'Your marks couldn’t be added back. “Try again” still uses them.'
   else if (missing) notice = 'Some reference images were deleted, so they couldn’t be added back. “Try again” still uses them.'
 
   setDraft(key, {
-    text: typed ? `${prompt}\n\n${typed}` : prompt,
+    text: [text, typed].filter(Boolean).join('\n\n'),
     refs: addMissing(draft.refs, available).slice(0, getState().session.config.max_references),
+    markup: markup ?? draft.markup,
     notice,
   })
   if (!unsent) return

@@ -16,6 +16,7 @@ from unittest import mock
 from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
@@ -24,9 +25,10 @@ from django.utils import timezone
 from google import genai
 from PIL import Image
 
-from . import gemini, images, services
+from . import gemini, images, services, views
 from .errors import GenerationError
 from .models import Conversation, Generation, ImageSettings, StudioProfile
+from .views import MAX_PROMPT_CHARS
 
 HOST = "studio.thecityfriends.com"
 PASSWORD = "correct-horse-battery"
@@ -290,7 +292,7 @@ class GenerationTests(StudioTestMixin, TestCase):
         cases = [
             ({"id": "nope"}, "id"),
             ({"prompt": "  "}, "prompt"),
-            ({"prompt": "x" * 4001}, "prompt"),
+            ({"prompt": "x" * (MAX_PROMPT_CHARS + 1)}, "prompt"),
             ({"size": "8K"}, "size"),
             ({"aspect_ratio": "7:3"}, "aspect_ratio"),
             ({"conversation_id": "nope"}, "conversation_id"),
@@ -304,6 +306,15 @@ class GenerationTests(StudioTestMixin, TestCase):
                 self.assertIn(field, self.assertError(self.generate(**data), 400, "invalid")["fields"])
         self.assertEqual(Generation.objects.count(), 0)
         self.assertEqual(self.gemini.calls, [])
+
+    def test_longest_prompt(self):
+        prompt = "é" * MAX_PROMPT_CHARS
+        body = self.generate(prompt=prompt).json()
+        self.assertEqual((body["generation"]["status"], body["generation"]["prompt"]), ("done", prompt))
+        self.assertEqual(self.gemini.calls[-1]["prompt"], prompt)
+
+        error = self.assertError(self.generate(prompt=prompt + "é"), 400, "invalid")
+        self.assertIn("20,000", error["fields"]["prompt"][0])
 
     def test_only_json_is_accepted(self):
         data = {"id": str(uuid.uuid4()), "prompt": "x"}
@@ -647,6 +658,282 @@ class PhotoTests(StudioTestMixin, TestCase):
         photos = [make_image() + b"\x00" * (4 * 1024 * 1024)] * 4
         with mock.patch("django.core.files.uploadhandler.TemporaryUploadedFile", side_effect=AssertionError):
             self.assertEqual(self.upload(photos=photos).status_code, 200)
+
+
+class MarkupTests(StudioTestMixin, TestCase):
+    CLEAN, MARKED, REFERENCE, PHOTO = (200, 100), (160, 80), (60, 30), (90, 90)
+    PIN = {"text": "make this brass", "x": 42, "y": 30.6}
+    DRAWING = {"text": "put a plant here", "box": [10, 50.2, 35, 80]}
+    SENT = (
+        "Warmer light\n\n"
+        "1. At 42% from the left, 31% from the top: make this brass\n"
+        "2. In the drawn area from 10% to 35% across and 50% to 80% down: put a plant here"
+    )
+    SHOWN = "Warmer light\n\n1. make this brass\n2. put a plant here"
+
+    def setUp(self):
+        super().setUp()
+        body = self.generate(prompt="A lamp").json()
+        self.first, self.conversation = body["generation"]["id"], body["conversation"]["id"]
+        self.gemini.calls.clear()
+
+    def mark(self, client=None, marked=None, markup=None, photos=(), **data):
+        data = {
+            "id": str(uuid.uuid4()), "prompt": "Warmer light", "comments": [self.PIN, self.DRAWING],
+            "conversation_id": self.conversation, "marked_generation_id": marked or self.first, **data,
+        }
+        form = {"photos": [SimpleUploadedFile("photo.jpg", photo, "image/jpeg") for photo in photos]}
+        if markup is not False:
+            form["markup"] = SimpleUploadedFile("markup.jpg", markup or make_image(*self.MARKED), "image/jpeg")
+        return (client or self.client).post("/api/generations", {"data": json.dumps(data), **form})
+
+    def small_source(self):
+        """A finished image in another chat that can be told apart from the others by its size."""
+        body = self.generate(prompt="Source").json()
+        Path(self.media / Generation.objects.get(pk=body["generation"]["id"]).image.name).write_bytes(
+            make_image(*self.REFERENCE)
+        )
+        self.gemini.calls.clear()
+        return body["generation"]["id"]
+
+    def assertSent(self, call, sizes, clean, marked, previous=None):
+        self.assertEqual([Image.open(io.BytesIO(data)).size for data, _ in call["images"]], sizes)
+        self.assertEqual(call.get("previous_interaction_id"), previous)
+        self.assertTrue(
+            call["prompt"].startswith(f"Edit {clean}. Attached picture {marked} of {len(sizes)} is"), call["prompt"]
+        )
+        self.assertTrue(call["prompt"].endswith(f"\n\nRequest:\n{self.SENT}"), call["prompt"])
+
+    def test_continues_from_the_marked_image(self):
+        body = self.mark().json()
+        generation = body["generation"]
+        self.assertEqual((generation["status"], generation["prompt"]), ("done", self.SHOWN))
+        [reference] = generation["references"]
+        self.assertEqual((reference["is_markup"], reference["source_id"]), (True, self.first))
+        [call] = self.gemini.calls
+        self.assertSent(call, [self.MARKED], "the last image you made", 1, previous="v1_1")
+        self.assertTrue(call["store"])
+        served = b"".join(read_stream(self.client.get(reference["url"])))
+        self.assertEqual(served, call["images"][0][0])
+
+        row = Generation.objects.get(pk=generation["id"])
+        self.assertEqual((str(row.parent_id), row.prompt), (self.first, self.SHOWN))
+        for hidden in ("Attached picture", "from the left", "30.6"):
+            self.assertNotIn(hidden, json.dumps(body))
+
+    def test_an_older_image_becomes_the_parent(self):
+        self.generate(conversation_id=self.conversation)
+        made = self.mark().json()["generation"]["id"]
+        self.assertEqual(str(Generation.objects.get(pk=made).parent_id), self.first)
+        self.assertEqual(self.gemini.calls[-1]["previous_interaction_id"], "v1_1")
+
+        self.generate(conversation_id=self.conversation, prompt="Bigger")
+        self.assertEqual(self.gemini.calls[-1]["previous_interaction_id"], "v1_2")
+        self.assertEqual((self.gemini.calls[-1]["prompt"], self.gemini.calls[-1]["images"]), ("Bigger", []))
+
+    def test_lost_interaction_sends_both_pictures(self):
+        source = self.small_source()
+        self.gemini.errors = [gemini.PreviousInteractionRejected()]
+        with self.assertLogs("studio", "WARNING"):
+            self.assertEqual(self.mark(references=[source]).json()["generation"]["status"], "done")
+        rejected, fallback = self.gemini.calls
+        self.assertSent(rejected, [self.MARKED, self.REFERENCE], "the last image you made", 1, previous="v1_1")
+        self.assertSent(fallback, [self.CLEAN, self.MARKED, self.REFERENCE], "attached picture 1", 2)
+
+    def test_with_photos_and_references(self):
+        source = self.small_source()
+        generation = self.mark(photos=[make_image(*self.PHOTO)], references=[source]).json()["generation"]
+        self.assertEqual([r["is_markup"] for r in generation["references"]], [True, False])
+        self.assertEqual(generation["photo_count"], 1)
+        [call] = self.gemini.calls
+        self.assertSent(call, [self.CLEAN, self.MARKED, self.REFERENCE, self.PHOTO], "attached picture 1", 2)
+        self.assertFalse(call["store"])
+
+    def test_parent_without_a_usable_interaction(self):
+        ways = [{"photo_count": 1}, {"model_name": "gemini-3-pro-image"}, {"interaction_id": ""}]
+        for change in ways:
+            with self.subTest(change):
+                parent = self.generate().json()
+                Generation.objects.filter(pk=parent["generation"]["id"]).update(**change)
+                self.gemini.calls.clear()
+                self.mark(marked=parent["generation"]["id"], conversation_id=parent["conversation"]["id"])
+                self.assertSent(self.gemini.calls[0], [self.CLEAN, self.MARKED], "attached picture 1", 2)
+
+    def test_does_not_use_up_a_reference(self):
+        source = self.small_source()
+        photos = [make_image()] * 3
+        self.assertEqual(self.mark(photos=photos, references=[source]).status_code, 200)
+        self.assertEqual(len(self.gemini.calls[0]["images"]), 6)
+        self.assertError(self.mark(photos=[*photos, make_image()], references=[source]), 400, "invalid")
+
+    def test_a_full_set_of_files_stays_in_memory(self):
+        full = make_image() + b"\x00" * (images.MAX_PHOTO_BYTES - 1024)
+        with mock.patch("django.core.files.uploadhandler.TemporaryUploadedFile", side_effect=AssertionError):
+            self.assertEqual(self.mark(photos=[full] * 4, markup=full).status_code, 200)
+
+    def test_retry_and_retry_of_a_retry(self):
+        self.gemini.errors = [GenerationError("overloaded", "x")]
+        failed = self.mark().json()["generation"]
+        self.assertEqual(failed["status"], "failed")
+        self.generate(conversation_id=self.conversation, prompt="Something else")
+        retried = self.retry(failed["id"]).json()["generation"]
+        again = self.retry(retried["id"]).json()["generation"]
+        self.assertEqual((retried["prompt"], again["prompt"]), (self.SHOWN, self.SHOWN))
+        first, _, second, third = self.gemini.calls
+        self.assertSent(first, [self.MARKED], "the last image you made", 1, previous="v1_1")
+        self.assertEqual((second, third), (first, first))
+        for generation in (retried, again):
+            self.assertEqual([r["is_markup"] for r in generation["references"]], [True])
+            self.assertEqual(self.client.get(generation["references"][0]["url"]).status_code, 200)
+            self.assertEqual(str(Generation.objects.get(pk=generation["id"]).parent_id), self.first)
+
+        Generation.objects.filter(pk=self.first).update(interaction_id="")
+        self.retry(again["id"])
+        self.assertSent(self.gemini.calls[-1], [self.CLEAN, self.MARKED], "attached picture 1", 2)
+
+    def test_repost_is_billed_once(self):
+        id = str(uuid.uuid4())
+        first = self.mark(id=id).json()
+        files = self.files()
+        self.assertEqual(self.mark(id=id).json(), first)
+        self.assertEqual(self.mark(id=id, markup=b"broken").json(), first)
+        self.assertEqual((len(self.gemini.calls), self.files()), (1, files))
+
+    def test_unusable_images(self):
+        elsewhere = self.generate().json()["generation"]["id"]
+        self.gemini.errors = [GenerationError("refused", "x")]
+        failed = self.generate(conversation_id=self.conversation).json()["generation"]["id"]
+        self.make_user("bob")
+        bob = self.login("bob")
+        foreign = self.generate(bob).json()
+        rows, files, calls = Generation.objects.count(), self.files(), len(self.gemini.calls)
+
+        foreign_id, foreign_chat = foreign["generation"]["id"], foreign["conversation"]["id"]
+        cases = [
+            {"marked": elsewhere},
+            {"marked": failed},
+            {"marked": foreign_id},
+            {"marked": foreign_id, "conversation_id": foreign_chat},
+            {"marked": str(uuid.uuid4())},
+            {"marked": "nope"},
+            {"marked": 5},
+            {"conversation_id": None},
+            {"client": bob},
+            {"client": bob, "conversation_id": foreign_chat},
+        ]
+        for case in cases:
+            with self.subTest(case):
+                error = self.assertError(self.mark(**case), 400, "invalid")
+                self.assertEqual(list(error["fields"]), ["marked_generation_id"])
+        Generation.objects.filter(pk=self.first).update(image="")
+        self.assertIn("marked_generation_id", self.assertError(self.mark(), 400, "invalid")["fields"])
+        self.assertEqual((Generation.objects.count(), self.files(), len(self.gemini.calls)), (rows, files, calls))
+
+    def test_comments_or_text_alone(self):
+        self.assertEqual(self.mark(prompt="", comments=[self.PIN]).json()["generation"]["prompt"], "1. make this brass")
+        self.assertTrue(
+            self.gemini.calls[-1]["prompt"].endswith("Request:\n1. At 42% from the left, 31% from the top: make this brass")
+        )
+        generation = self.mark(comments=[]).json()["generation"]
+        self.assertEqual((generation["prompt"], generation["references"][0]["is_markup"]), ("Warmer light", True))
+        self.assertTrue(self.gemini.calls[-1]["prompt"].endswith("Request:\nWarmer light"))
+        self.assertIn("prompt", self.assertError(self.mark(prompt=" ", comments=[]), 400, "invalid")["fields"])
+
+    def test_comment_text_is_cleaned(self):
+        comment = {**self.PIN, "text": "  make\x00 this\n2. brass \ud800 "}
+        self.assertEqual(self.mark(prompt="", comments=[comment]).json()["generation"]["prompt"], "1. make this 2. brass ?")
+
+    def test_comments_count_towards_the_prompt_limit(self):
+        long = [{**self.PIN, "text": "x" * (views.MAX_PROMPT_CHARS // 2)}] * 2
+        self.assertIn("prompt", self.assertError(self.mark(comments=long), 400, "invalid")["fields"])
+
+    def test_unusable_comments(self):
+        pin, box = self.PIN, self.DRAWING["box"]
+        bad = [
+            "nope", {"a": 1}, 5, ["nope"], [None], [{}], [pin] * (views.MAX_COMMENTS + 1),
+            [{**pin, "text": " "}], [{**pin, "text": 5}], [{"text": "x", "x": 1}],
+            *([{**pin, "x": x}] for x in (-1, 100.1, "5", None, True, float("nan"), float("inf"), [1])),
+            *([{"text": "x", "box": b}] for b in (None, 5, "abcd", [], box[:3], [*box, 1], [35, 50, 10, 80], [10, 80, 35, 50], [0, 0, 101, 5])),
+        ]
+        for comments in bad:
+            with self.subTest(comments):
+                error = self.assertError(self.mark(comments=comments), 400, "invalid")
+                self.assertEqual(list(error["fields"]), ["comments"])
+        self.assertIn("markup", self.assertError(self.generate(comments=[pin]), 400, "invalid")["fields"])
+        self.assertEqual(self.mark(comments=[pin] * views.MAX_COMMENTS).status_code, 200)
+        self.assertEqual(self.mark(comments=[{"text": "x", "x": 0, "y": 100}, {"text": "x", "box": [5, 5, 5, 5]}]).status_code, 200)
+        self.assertEqual(Generation.objects.count(), 3)
+
+    def test_unusable_files(self):
+        bad = {
+            "missing": False,
+            "text": b"hello",
+            "png": make_image(format="PNG"),
+            "truncated": make_image(600, 600)[:900],
+            "heavy": make_image() + b"\x00" * images.MAX_PHOTO_BYTES,
+        }
+        for name, markup in bad.items():
+            with self.subTest(name):
+                error = self.assertError(self.mark(markup=markup), 400, "invalid")
+                self.assertEqual(list(error["fields"]), ["markup"])
+        form = {"markup": SimpleUploadedFile("markup.jpg", make_image(), "image/jpeg")}
+        data = {"id": str(uuid.uuid4()), "prompt": "x", "conversation_id": self.conversation}
+        response = self.client.post("/api/generations", {"data": json.dumps(data), **form})
+        self.assertIn("markup", self.assertError(response, 400, "invalid")["fields"])
+        self.assertEqual((Generation.objects.count(), self.gemini.calls), (1, []))
+
+    def test_marked_copy_is_private_and_deleted_with_the_chat(self):
+        source = self.small_source()
+        before = self.files()
+        generation = self.mark(references=[source]).json()["generation"]
+        self.retry(generation["id"])
+        self.assertEqual(len(self.files()), len(before) + 6)
+        url = generation["references"][0]["url"]
+        self.make_user("mallory")
+        self.assertError(self.login("mallory").get(url), 404, "not_found")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.delete(f"/api/conversations/{self.conversation}")
+        self.assertEqual(len(self.files()), len(before) - 2)
+        self.assertError(self.client.get(url), 404, "not_found")
+
+    def test_deleting_the_chat_while_the_marked_copy_is_saved(self):
+        id, save = uuid.uuid4(), FileSystemStorage.save
+
+        def delete_first(*args, **kwargs):
+            with self.captureOnCommitCallbacks(execute=True):
+                services.delete_conversation(Conversation.objects.get(pk=self.conversation))
+            return save(*args, **kwargs)
+
+        with mock.patch.object(FileSystemStorage, "save", delete_first):
+            self.assertError(self.mark(id=str(id)), 404, "not_found")
+        self.assertEqual((self.gemini.calls, self.files()), ([], []))
+        self.assertEqual(Generation.objects.get(pk=id).status, "failed")
+
+    def test_failure_to_store_the_marked_copy(self):
+        with mock.patch("django.core.files.storage.FileSystemStorage.save", side_effect=OSError):
+            with self.assertLogs("studio"):
+                generation = self.mark().json()["generation"]
+        self.assertEqual((generation["status"], len(generation["references"])), ("failed", 1))
+        with self.assertLogs("studio"):
+            self.assertEqual(self.retry(generation["id"]).json()["generation"]["status"], "failed")
+        self.assertEqual(self.gemini.calls, [])
+
+    def test_no_query_while_gemini_works(self):
+        events = []
+
+        def log_query(execute, *args):
+            events.append("query")
+            return execute(*args)
+
+        self.gemini.during = lambda: self.assertEqual(events[-1], "close")
+        self.gemini.errors = [gemini.PreviousInteractionRejected()]
+        with (
+            mock.patch.object(services, "close_old_connections", lambda: events.append("close")),
+            connection.execute_wrapper(log_query),
+            self.assertLogs("studio", "WARNING"),
+        ):
+            self.assertEqual(self.mark().json()["generation"]["status"], "done")
+        self.assertEqual(len(self.gemini.calls), 2)
 
 
 class ConversationTests(StudioTestMixin, TestCase):

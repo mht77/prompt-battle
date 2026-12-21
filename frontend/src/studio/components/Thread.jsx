@@ -1,11 +1,19 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { openConversation } from '../actions/conversations'
 import { NEW, navigate } from '../router'
+import { useStore } from '../store'
 import Turn from './Turn'
 
-export default function Thread({ conversationKey, thread, onView }) {
+function editedImage(generations, index) {
+  const markup = generations[index].references.find((ref) => ref.is_markup)
+  return generations.find(({ id }) => id === markup?.source_id)
+    ?? generations.slice(0, index).findLast((other) => other.status === 'done')
+}
+
+export default function Thread({ conversationKey, thread, onView, onMarkUp }) {
   const scroller = useRef(null)
   const { generations, status } = thread
+  const nextEdits = useStore((state) => state.drafts[conversationKey]?.markup?.image.id) ?? thread.latest?.id
   const last = generations.at(-1)
   const tail = last && `${last.id} ${last.status}`
 
@@ -39,10 +47,11 @@ export default function Thread({ conversationKey, thread, onView }) {
             <Turn
               key={generation.id}
               generation={generation}
-              previous={generations.slice(0, index).findLast((other) => other.status === 'done')}
-              live={generation === thread.latest}
+              previous={editedImage(generations, index)}
+              live={generation.id === nextEdits}
               busy={thread.pending}
               onView={onView}
+              onMarkUp={onMarkUp}
             />
           ))}
         </ol>

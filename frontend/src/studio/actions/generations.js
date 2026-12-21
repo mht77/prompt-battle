@@ -1,7 +1,9 @@
 import * as api from '../api'
+import { describeComments } from '../markup'
 import { heldPhotos, lostPhotos } from '../photos'
 import { getRouteKey, isConversationKey, isLocalKey, navigate, NEW } from '../router'
 import { dispatch, getState } from '../store'
+import { shorten } from '../text'
 import { uuid } from '../uuid'
 import { announce, showToast } from './feedback'
 import { refreshUsage } from './session'
@@ -97,7 +99,7 @@ function receive(result) {
 
 function report(generation, conversation, viewing) {
   const done = generation.status === 'done'
-  if (viewing) announce(done ? `Image ready: ${generation.prompt}` : `No image: ${generation.error?.message}`)
+  if (viewing) announce(done ? `Image ready: ${shorten(generation.prompt)}` : `No image: ${generation.error?.message}`)
   else {
     showToast(done ? `“${conversation.title}” is ready` : `“${conversation.title}” didn't work`, {
       label: 'Open',
@@ -108,11 +110,11 @@ function report(generation, conversation, viewing) {
 
 async function post(id) {
   const generation = getState().generations[id]
-  const { request, retryOf } = generation
+  const { request, retryOf, markup } = generation
   const photos = heldPhotos(generation).map((ref) => ref.photo)
   watch(id, { posting: true, delay: FIRST_POLL_MS })
   try {
-    receive(await (retryOf ? api.retryGeneration(retryOf, id, photos) : api.createGeneration(request, photos)))
+    receive(await (retryOf ? api.retryGeneration(retryOf, id, photos) : api.createGeneration(request, photos, markup?.photo)))
     // A browser may repeat a dropped POST by itself, and then the answer can still be "pending".
     keepPolling(id)
   } catch (error) {
@@ -129,14 +131,15 @@ async function post(id) {
   }
 }
 
-export function sendPrompt(key, { prompt, refs, size, aspectRatio }) {
+export function sendPrompt(key, { prompt, typed, refs, markup, size, aspectRatio }) {
   const id = uuid()
   const now = new Date()
   const isNew = key === NEW
   const images = refs.filter((ref) => !ref.photo)
+  const marked = markup ? [{ id: `markup-${id}`, url: markup.url, source_id: markup.image.id, is_markup: true }] : []
   const threadKey = isNew ? `local-${id}` : key
 
-  dispatch({ type: 'draft/changed', key, patch: { text: '', refs: [], notice: null } })
+  dispatch({ type: 'draft/changed', key, patch: { text: '', refs: [], markup: null, notice: null } })
   dispatch({
     type: 'generation/sent',
     generation: {
@@ -147,21 +150,24 @@ export function sendPrompt(key, { prompt, refs, size, aspectRatio }) {
       aspect_ratio: aspectRatio,
       status: 'pending',
       error: null,
-      references: images,
+      references: [...marked, ...images],
       sources: refs,
+      typed,
+      markup,
       photo_count: refs.length - images.length,
       created_at: now.toISOString(),
       startedAt: now.getTime(),
       request: {
         id,
-        prompt,
+        prompt: typed,
         size,
         aspect_ratio: aspectRatio,
         references: images.map((ref) => ref.id),
         ...(!isNew && { conversation_id: key }),
+        ...(markup && { marked_generation_id: markup.image.id, comments: describeComments(markup) }),
       },
     },
-    conversation: isNew && { id: threadKey, title: prompt, updated_at: now.toISOString(), thumbnail_url: null },
+    conversation: isNew && { id: threadKey, title: shorten(prompt, 60), updated_at: now.toISOString(), thumbnail_url: null },
   })
   if (isNew) navigate(threadKey)
   post(id)
@@ -186,6 +192,8 @@ export function retry(source) {
       height: source.height,
       references: source.references,
       sources: source.sources,
+      typed: source.typed,
+      markup: source.markup,
       photo_count: source.photo_count,
       status: 'pending',
       error: null,

@@ -98,6 +98,8 @@ An invite-only image chat app on the same service, using Nano Banana 3 (`gemini-
 
 **Photos:** people can add photos to a prompt. The browser shrinks them to JPEG, the server passes them to Gemini with `store=false`, and they are never saved; only how many there were is recorded. The next edit continues from the last generated image.
 
+**Marking up:** people can pin comments to spots on a generated image, or draw on it and comment on the drawing. The browser draws the numbered marks onto a copy. The server sends Gemini the clean image and that copy, with a short instruction (`MARKUP_NOTE` in `backend/studio/services.py`) and the place of each comment in percent; the chat only shows the text and the numbered comments. Unlike photos the marked copy is stored, so the chat can show it and *Try again* keeps working; it is deleted with the chat.
+
 **Dictation:** the microphone button uses the browser’s own speech recognition, so it costs nothing and no audio reaches our server. Chrome sends the audio to Google and Safari may send it to Apple. The button is hidden in browsers without it and in iPhone and iPad home screen apps.
 
 **Local:** run the backend on port 8000, then open `http://localhost:5173/static/studio.html` (Vite) or, after a frontend build copied into `backend/static`, `http://studio.localhost:8000`. Without `GEMINI_API_KEY` it returns mock images.

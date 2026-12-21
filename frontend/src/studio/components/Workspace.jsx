@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
 import { openConversation } from '../actions/conversations'
-import { reuseAsReference } from '../actions/drafts'
+import { finishDictation } from '../actions/dictation'
+import { draftOf, reuseAsReference } from '../actions/drafts'
 import { retry } from '../actions/generations'
+import { attachMarkup, markupOf } from '../actions/markup'
 import { refreshUsage } from '../actions/session'
 import { useIsNarrow } from '../hooks'
+import { NO_SHAPES } from '../markup'
 import { NEW, isLocalKey, navigate, useRouteKey } from '../router'
 import { useStore } from '../store'
 import { useThread } from '../useThread'
 import Composer from './Composer'
+import ConfirmDialog from './ConfirmDialog'
 import Dialog from './Dialog'
 import EmptyState from './EmptyState'
 import Icon from './Icon'
+import MarkupEditor from './MarkupEditor'
 import Sidebar from './Sidebar'
 import Thread from './Thread'
 import Toast from './Toast'
@@ -52,7 +57,11 @@ export default function Workspace() {
   const narrow = useIsNarrow()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [viewing, setViewing] = useState(null)
+  const [marking, setMarking] = useState(null)
+  const [replacing, setReplacing] = useState(null)
+  const marked = useStore((state) => state.generations[marking])
   const announcement = useStore((state) => state.announcement)
+  const maxComments = useStore((state) => state.session.config.max_comments)
   const title = useStore((state) => state.conversations[key]?.title)
   useFreshUsage()
 
@@ -63,6 +72,13 @@ export default function Workspace() {
   const images = thread.generations.filter(({ status }) => status === 'done')
   const viewed = images.some(({ id }) => id === viewing)
   const closeDrawer = () => setDrawerOpen(false)
+
+  const markUp = ({ id, key: conversation }) => {
+    finishDictation()
+    setViewing(null)
+    if (draftOf(conversation).markup && !markupOf({ id, key: conversation })) setReplacing(id)
+    else setMarking(id)
+  }
 
   return (
     <div className="workspace">
@@ -87,9 +103,9 @@ export default function Workspace() {
         )}
         {key === NEW
           ? <EmptyState />
-          : <Thread key={key} conversationKey={key} thread={thread} onView={setViewing} />}
+          : <Thread key={key} conversationKey={key} thread={thread} onView={setViewing} onMarkUp={markUp} />}
         {!viewed && <Toast />}
-        {thread.status !== 'missing' && <Composer key={`composer-${key}`} conversationKey={key} thread={thread} />}
+        {thread.status !== 'missing' && <Composer key={`composer-${key}`} conversationKey={key} thread={thread} onMarkUp={markUp} />}
       </main>
 
       {viewed && (
@@ -107,6 +123,31 @@ export default function Workspace() {
             setViewing(null)
             reuseAsReference(generation)
           }}
+          onMarkUp={markUp}
+        />
+      )}
+      {replacing && (
+        <ConfirmDialog
+          title="Replace your marks?" text="You already marked another image and haven’t sent it. Its marks go once you’re done with this one."
+          cancel="Keep them" confirm="Mark up this one"
+          onConfirm={() => {
+            setReplacing(null)
+            setMarking(replacing)
+          }}
+          onClose={() => setReplacing(null)}
+        />
+      )}
+      {marked && (
+        <MarkupEditor
+          key={marking}
+          image={marked}
+          shapes={markupOf(marked) ?? NO_SHAPES}
+          maxComments={maxComments}
+          onDone={async (shapes, picture) => {
+            await attachMarkup(marked, shapes, picture)
+            setMarking(null)
+          }}
+          onClose={() => setMarking(null)}
         />
       )}
       <p className="visually-hidden" aria-live="polite">{announcement}</p>

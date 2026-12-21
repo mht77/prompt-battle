@@ -131,9 +131,16 @@ class ReferenceImage(models.Model):
     source = models.ForeignKey(Generation, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     image = models.FileField(upload_to="studio/references/", storage=studio_storage, max_length=200)
     order = models.PositiveSmallIntegerField(default=0)
+    markup = models.JSONField(
+        null=True, blank=True, help_text="Set on a marked copy of the source: the typed text, and the comments with their places."
+    )
 
     class Meta:
         ordering = ["order"]
+
+    @property
+    def is_markup(self):
+        return self.markup is not None
 
     def __str__(self):
         return str(self.id)
